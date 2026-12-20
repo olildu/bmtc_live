@@ -4,6 +4,7 @@
 //   GET /api/timetable?q=500-D               every service (variant × direction) of that route number
 //   GET /api/timetable?key=500-D|0           one service: its stops and every trip's time at each stop
 //   GET /api/timetable?flat&flon&tlat&tlon   every direct bus between two places all day, and one-change journeys
+//   GET /api/timetable?ride=500-D@lat,lon>lat,lon;…   for up to 40 rides, that route's [leaves, minutes] between the two stops, all day
 //   GET /api/timetable?night=1               trips starting between 23:00 and 04:00
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -143,6 +144,22 @@ function fromTo(A, B) {
   return out;
 }
 
+// every time one route number runs from the stop at A to the stop at B (the stops are Chalo's, a few metres off these)
+const RIDE_M = 400, MAX_RIDES = 40;
+function ride(no, A, B) {
+  const { stops, byNo, byKey } = load(), out = new Map();
+  for (const key of byNo.get(routeNo(no)) || []) for (const s of byKey.get(key)) {
+    const at = (p, from) => { let best = -1, m = RIDE_M; for (let k = from; k < s.s.length; k++) { const d = dist(p, stops[s.s[k]]); if (d < m) { m = d; best = k; } } return best; };
+    const a = at(A, 0), b = a < 0 ? -1 : at(B, a + 1);
+    if (b < 0) continue;
+    for (const [start, prof] of s.t) {
+      const o = s.o[prof], dep = (start + o[a]) % 1440, mins = o[b] - o[a];
+      if (plausible(stops[s.s[a]], stops[s.s[b]], o[a], o[b]) && !(out.get(dep) <= mins)) out.set(dep, mins);
+    }
+  }
+  return [...out].sort((x, y) => x[0] - y[0]);
+}
+
 function night() {
   const { stops, services } = load(), out = new Map();
   for (const s of services) for (const [start] of s.t) {
@@ -164,10 +181,17 @@ export async function onRequestGet({ request }) {
     const { version } = load(), headers = { 'cache-control': 'public, max-age=3600' };
     if (q.get('key')) { const s = service(q.get('key')); return s ? Response.json({ version, ...s }, { headers }) : Response.json({ error: 'no such service' }, { status: 404 }); }
     if (q.get('q')) return Response.json({ version, services: family(q.get('q')) }, { headers });
+    if (q.get('ride')) {
+      const rides = q.get('ride').split(';').slice(0, MAX_RIDES).map(r => {
+        const m = /^(.+)@(-?[\d.]+),(-?[\d.]+)>(-?[\d.]+),(-?[\d.]+)$/.exec(r);
+        return m ? ride(m[1], { lat: +m[2], lon: +m[3] }, { lat: +m[4], lon: +m[5] }) : [];
+      });
+      return Response.json({ version, rides }, { headers });
+    }
     if (q.get('night')) return Response.json({ version, routes: night() }, { headers });
     if ([num('flat'), num('flon'), num('tlat'), num('tlon')].every(isFinite))
       return Response.json({ version, ...fromTo({ lat: num('flat'), lon: num('flon') }, { lat: num('tlat'), lon: num('tlon') }) }, { headers });
-    return Response.json({ error: 'pass q, key, night or flat/flon/tlat/tlon' }, { status: 400 });
+    return Response.json({ error: 'pass q, key, ride, night or flat/flon/tlat/tlon' }, { status: 400 });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }

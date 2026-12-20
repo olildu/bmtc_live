@@ -8,7 +8,8 @@ Live: https://bmtc.olildu.dpdns.org (self-hosted on oci-arm, Docker). The old Cl
 
 | Path | What |
 |---|---|
-| `public/index.html` | The whole frontend in one file: HTML, CSS and JS. Leaflet, with MapLibre rendering OpenFreeMap's `dark` vector style. Socket.IO v2 client from jsDelivr. |
+| `public/app/` | **The website since v1.9.0**, for phones and desktop, matching the iPhone app (`mobile/`). Plain ES modules, no build: `engine.js` (one live socket, freshness, nearby, routes, tracking, metro, timetable, Jaipur, signals), `trip.js` (journey engine), `map.js` (MapLibre GL), `art.js` (icons, pixel buses, street scenes, ride button), `ui.js` (screens, navigation, gestures), `app.css` (phone layout, and rail + side panel from 900 px). `/` redirects here. |
+| `public/index.html` | The **old** site, still at `/?classic`. The whole frontend in one file: HTML, CSS and JS. Leaflet, with MapLibre rendering OpenFreeMap's `dark` vector style. Socket.IO v2 client from jsDelivr. |
 | `functions/api/plan.js` | `GET /api/plan?flat&flon&tlat&tlon`. Calls Chalo's trip planner from your point and from nearby stops, and returns `{journeys: [{legs: walk/bus/metro, totalTime, fare, night?}], stops: {routeId: [...]}, night}`. Metro legs are kept. |
 | `functions/api/tometro.js` | `GET /api/tometro?flat&flon&st=lat,lon,id;…` returns direct buses from stops near you to stops beside up to 3 metro stations the page chose (`routesbetweenstops`, about 34 subrequests). Used for bus → metro journeys. |
 | `functions/api/route.js` | `GET /api/route?q=<route number>` searches routes (both directions). `GET /api/route?id=<routeId>` returns `{name, from, to, tags, polyline, stops[]}`. Used by the "Track a route" tab. |
@@ -16,7 +17,7 @@ Live: https://bmtc.olildu.dpdns.org (self-hosted on oci-arm, Docker). The old Cl
 | `scripts/metro.py` | Builds `public/metro.json` (Namma Metro lines, stations, scheduled trips, fares) from the unofficial [Vonter/bmrcl-gtfs](https://github.com/Vonter/bmrcl-gtfs) feed (ODbL; attribution is on the map). Standard library only. |
 | `public/metro.json` | Generated, about 57 KB. Times are **scheduled**, not live: Chalo has the metro lines but no live or timetable data. Each line also carries an encoded `shape` and per-direction station `offsets`/`trips`, which the page uses to **schedule-simulate** moving trains (see below). |
 | `functions/api/group.js` | `GET /api/group?p=<board>><alight>,…` returns, for up to 30 stop pairs, every route ID that runs from the first stop to the second (`routesbetweenstops`). Plan trip and Track route use it to group a route's duplicate and variant IDs. |
-| `functions/api/timetable.js` | `GET /api/timetable` serves BMTC's **published schedule** (not live) from `data/timetable.json.gz`: `?q=<route number>` lists every service of that number, `?key=<name\|dir>` returns one service's stops and every trip's time at each, `?flat&flon&tlat&tlon` returns every direct bus between two places all day plus one-change journeys, and `?night=1` lists trips starting 23:00–04:00. Loaded into memory on first use. |
+| `functions/api/timetable.js` | `GET /api/timetable` serves BMTC's **published schedule** (not live) from `data/timetable.json.gz`: `?q=<route number>` lists every service of that number, `?key=<name\|dir>` returns one service's stops and every trip's time at each, `?ride=<no>@lat,lon>lat,lon;…` returns a route number's times between two stops (Plan uses it for a connecting bus that isn't live yet), `?flat&flon&tlat&tlon` returns every direct bus between two places all day plus one-change journeys, and `?night=1` lists trips starting 23:00–04:00. Loaded into memory on first use. |
 | `scripts/bmtc_timetable.py` | Builds `data/timetable.json.gz` (about 0.7 MB) from the unofficial [Vonter/bmtc-gtfs](https://github.com/Vonter/bmtc-gtfs) feed (ODbL, scraped from Namma BMTC, refreshed about every two months). Drops test routes ("KIA Test AFCS"…) and re-attaches the ~120 late trips the feed lists with only their first stop. Standard library only. The Docker image copies `data/`. |
 | `functions/api/direct.js` | `GET /api/direct?flat&flon&tlat&tlon` returns direct routes between up to 6 distinctly named stops near each end (`routesbetweenstops`, 38 subrequests). Used in night mode only. |
 | `scripts/fare_check.py` | Rapido fare estimator and accuracy checker (standard library). Estimates are a formula over OSRM road distance and time; `add` records real app quotes, `report` shows the error and `fit` tunes the formula into `scripts/fare_params.json`. It never calls Rapido: their fare API is signed against outside use. |
@@ -25,6 +26,8 @@ Live: https://bmtc.olildu.dpdns.org (self-hosted on oci-arm, Docker). The old Cl
 | `reverse-engineering/FINDINGS.md` | **Read this before touching anything API-related.** Every endpoint, header, param quirk and socket protocol detail, plus what failed. |
 | `reverse-engineering/apk/` | The original split APK pulled from a phone. |
 | `reverse-engineering/decompiled/` | jadx output (Chalo's own packages). |
+
+The sections below describe the old page's code (`public/index.html`). The rules are the same in `public/app/`, with two changes: a bus counts as live only if it reported in the last 90 s, and a live bus that reaches the stop before you can is shown with the reason instead of hidden.
 
 ## How the app works
 

@@ -4,13 +4,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const PORT = process.env.PORT || 3000;
 const SIGNAL_PORT = process.env.SIGNAL_PORT || 3001;
 const VERSION = process.env.APP_VERSION || 'dev';
 const PUBLIC = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const API = ['/api/plan', '/api/route', '/api/nearby', '/api/direct', '/api/tometro', '/api/walk', '/api/group', '/api/timetable', '/api/jcstl'];
 // Local builds only (release images set APP_VERSION to the tag): log every request, and accept the page's debug
 // logs at POST /api/_log, written to logs/client.log.
@@ -80,13 +82,18 @@ http.createServer(async (req, res) => {
       if (DEV && r.status >= 400) console.log(`[http] ${u.pathname} error body: ${text.slice(0, 300)}`);
       return res.end(text);
     }
-    const file = path.join(PUBLIC, u.pathname === '/' ? 'index.html' : path.normalize(u.pathname));
+    const file = path.join(PUBLIC, u.pathname.endsWith('/') ? path.normalize(u.pathname) + 'index.html' : path.normalize(u.pathname));
+    if (u.pathname === '/app') { res.writeHead(301, { location: '/app/' }); return res.end(); }
     if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end('not found'); }
       // the page is one file that changes every release; metro.json changes rarely
-      const cache = file.endsWith('.html') ? 'no-cache' : 'public, max-age=3600';
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': cache });
+      // the app's scripts and styles must match its page, so they are always checked too (an ETag makes that a 304)
+      const app = file.startsWith(path.join(PUBLIC, 'app') + path.sep) && /\.(js|css|webmanifest)$/.test(file);
+      const cache = file.endsWith('.html') || app ? 'no-cache' : 'public, max-age=3600';
+      const etag = `"${crypto.createHash('sha1').update(buf).digest('base64url')}"`;
+      if (req.headers['if-none-match']?.replace(/^W\//, '') === etag) { res.writeHead(304, { etag, 'cache-control': cache }); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': cache, etag });
       res.end(buf);
     });
   } catch (e) {
