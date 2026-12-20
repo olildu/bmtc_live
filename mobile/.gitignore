@@ -1,0 +1,12 @@
+
+# FVM Version Cache
+.fvm/
+
+# Build output and tooling
+.dart_tool/
+.flutter-plugins-dependencies
+/build/
+/coverage/
+*.iml
+.idea/
+__pycache__/

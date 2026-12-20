@@ -1,0 +1,51 @@
+import 'package:bmtc_live/core/di.dart';
+import 'package:bmtc_live/data/repositories/saved_repository_impl.dart';
+import 'package:bmtc_live/domain/entities/entities.dart';
+import 'package:bmtc_live/domain/entities/saved.dart';
+import 'package:bmtc_live/domain/usecases/usecases.dart';
+import 'package:bmtc_live/presentation/saved_cubit.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final repo = SavedRepositoryImpl();
+  Place p(int i) => Place(name: 'P$i', detail: 'd', lat: i + .5, lon: 2);
+
+  setUp(() async {
+    await sl.reset();
+    sl.registerFactory(() => StoreSaved(repo));
+  });
+
+  test('what is saved comes back', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = SavedCubit(await repo.load());
+    expect((c.state.alertMins, c.state.walkMaxMins, c.state.includeMetro, c.state.onboarded), (5, 15, true, false));
+    c
+      ..toggleRoute('500-D')
+      ..toggleRoute('G-2')
+      ..toggleRoute('500-D')
+      ..setHome(p(1))
+      ..setWork(p(2))
+      ..setWork(null)
+      ..setAlertMins(10)
+      ..setWalkMax(25)
+      ..setIncludeMetro(false)
+      ..setOnboarded();
+    for (var i = 0; i < 10; i++) {
+      c.addRecent(p(i));
+    }
+    c.addRecent(p(5));
+    await pumpEventQueue();
+    final s = await repo.load();
+    expect(s.routes, {'G-2'});
+    expect((s.home?.name, s.home?.detail, s.home?.lat, s.work), ('P1', 'd', 1.5, null));
+    expect((s.alertMins, s.walkMaxMins, s.includeMetro, s.onboarded), (10, 25, false, true));
+    expect([for (final r in s.recents) r.name], ['P5', 'P9', 'P8', 'P7', 'P6', 'P4', 'P3', 'P2']);
+    expect(s.recents.length, maxRecents);
+  });
+
+  test('unreadable data starts blank', () async {
+    SharedPreferences.setMockInitialValues({'saved': '{"routes":3'});
+    expect((await repo.load()).onboarded, isFalse);
+  });
+}

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BMTC Live: app mock</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="app.css"></head><body>
+<main>
+ <aside id="panel"><h1>BMTC Live, app mock</h1><p>Click anything in the phone. Drag the map, scroll to zoom, and drag the sheet by its handle.</p><div id="jump"></div></aside>
+ <div id="stage"><div id="phone"><div id="app">
+  <div id="map"><img src="map.jpg" alt="" draggable="false"><svg id="lines"></svg><div id="marks"></div></div>
+  <div id="top"></div>
+  <div id="sheet"><div id="grab"></div><div id="shead"></div><div id="sbody"></div><div id="cta"></div></div>
+  <div id="full"></div><nav id="tabs"></nav><div id="page"></div><div id="dim"></div><div id="modal"></div><div id="os"></div><div id="banner"></div><div id="toast" role="status"></div>
+  <div id="status"><b id="clk"></b><span><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect y="8" width="3" height="4" rx="1"/><rect x="5" y="5.500" width="3" height="6.500" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" width="3" height="12" rx="1"/></svg><i></i></span></div>
+  <div id="isl"></div><button id="homebar" aria-label="Go to home screen"><i></i></button>
+ </div><button id="side" aria-label="Side button: lock the phone" title="Lock"></button></div></div>
+</main>
+<script src="metro.js"></script><script src="data.js"></script><script src="sprites.js"></script><script src="app.js"></script></body></html>

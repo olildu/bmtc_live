@@ -1,0 +1,420 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/di.dart';
+import '../../core/theme.dart';
+import '../../domain/entities/journey.dart';
+import '../../domain/entities/saved.dart';
+import '../../domain/logic/plan_logic.dart';
+import '../kit/icons.dart';
+import '../kit/motion.dart';
+import '../kit/widgets.dart';
+import '../map/map_scene.dart';
+import '../metro/metro_host.dart';
+import '../metro/remind.dart';
+import '../nearby/nearby_page.dart';
+import '../saved_cubit.dart';
+import '../search/place_search_page.dart';
+import '../shell/nav.dart';
+import 'plan_cubit.dart';
+
+String segName(JourneySeg s) => switch (s) { BusSeg(:final option) => option.ride.routeNo, MetroSeg(:final leg) => leg.lineName };
+Color segColor(JourneySeg s) =>
+    switch (s) { BusSeg(:final option) => tagColor(serviceTag(option.ride.routeNo, option.ride.tags)), MetroSeg(:final leg) => metroColor(leg.lineName) };
+
+/// Minutes until you arrive or, for a later start, how long the trip itself takes.
+int tripSecs(Journey j, DateTime now, {required bool later}) {
+  final left = j.arriveAt!.difference(now).inSeconds;
+  return later ? left - (j.leaveIn ?? 0) : left;
+}
+
+String leaveText(int secs) => secs < 45 ? 'Leave now' : 'Leave in ${minsOf(secs)} min';
+
+MapScene tripScene(PlanState s, Journey? j, String key) {
+  final from = s.fromPos, to = s.to;
+  final me = from, end = to == null ? null : (lat: to.lat, lon: to.lon);
+  if (j == null) return MapScene(key: key, fit: [?me, ?end], end: end);
+  List<List<double>> pts(JourneySeg g) => switch (g) {
+        BusSeg(:final option) => s.segments[rideKey(option.ride)] ?? const [],
+        MetroSeg(:final leg) => leg.shape,
+      };
+  const walk = Color(0xFFB9C6FF);
+  final a = j.segs.first, z = j.segs.last, bus = j.bus;
+  final lines = [for (final g in j.segs) SceneLine(pts(g).length > 1 ? pts(g) : [[g.fromLat, g.fromLon], [g.toLat, g.toLon]], segColor(g), width: 6)];
+  return MapScene(
+    key: '$key${j.key}',
+    fit: [?me, ?end, for (final g in j.segs) ...[(lat: g.fromLat, lon: g.fromLon), (lat: g.toLat, lon: g.toLon)]],
+    lines: [
+      ...lines,
+      if (me != null) SceneLine([[me.lat, me.lon], [a.fromLat, a.fromLon]], walk, dashed: true),
+      for (var i = 1; i < j.segs.length; i++)
+        SceneLine([[j.segs[i - 1].toLat, j.segs[i - 1].toLon], [j.segs[i].fromLat, j.segs[i].fromLon]], walk, dashed: true),
+      if (end != null) SceneLine([[z.toLat, z.toLon], [end.lat, end.lon]], walk, dashed: true),
+    ],
+    pin: (lat: a.fromLat, lon: a.fromLon),
+    end: end,
+    metro: j.segs.any((g) => g is MetroSeg),
+    metroOpacity: .3,
+    metroLines: {for (final g in j.segs) if (g is MetroSeg) g.leg.lineName},
+    buses: [if (bus?.bus?.bus case final b?) sceneBus(b, bus!.ride.routeNo, tags: bus.ride.tags)],
+  );
+}
+
+class PlanPage extends StatelessWidget {
+  const PlanPage({super.key});
+
+  Future<void> _pick(BuildContext context, {required bool from}) async {
+    final plan = context.read<PlanCubit>();
+    final p = await pickPlace(context, from ? 'Starting from?' : 'Where to?', allowMe: from, routes: !from);
+    if (p == null) return;
+    if (p.place != null) sl<SavedCubit>().addRecent(p.place!);
+    if (from) {
+      plan.setFrom(p.place);
+    } else if (p.place != null) {
+      plan.setTo(p.place);
+    }
+  }
+
+  void _when(BuildContext context) {
+    final plan = context.read<PlanCubit>(), now = DateTime.now();
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Leave when?', style: T.title),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 2, children: [
+              for (final m in const [0, 15, 30, 60, 120, 180])
+                AppChip(m == 0 ? 'Now' : clock(now.add(Duration(minutes: m))),
+                    on: m == 0 ? plan.state.when == null : plan.state.when != null && (plan.state.when!.difference(now).inMinutes - m).abs() < 2,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      plan.setWhen(m == 0 ? null : now.add(Duration(minutes: m)));
+                    }),
+            ]),
+            const SizedBox(height: 10),
+            const Text('Live buses only help for the next half hour. Later trips use scheduled times.', style: T.meta),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _set(BuildContext context, bool home) async {
+    final p = await pickPlace(context, home ? 'Where is home?' : 'Where is work?');
+    if (p?.place == null) return;
+    home ? sl<SavedCubit>().setHome(p!.place) : sl<SavedCubit>().setWork(p!.place);
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<SavedCubit, Saved>(
+        builder: (context, saved) => BlocBuilder<PlanCubit, PlanState>(
+          builder: (context, s) {
+            final c = context.read<PlanCubit>(), to = s.to;
+            Widget place(String t, bool end, VoidCallback onTap, {bool empty = false}) => Tap(
+                  onTap: onTap,
+                  child: SizedBox(
+                    height: 45,
+                    child: Row(spacing: 11, children: [
+                      Container(width: 10, height: 10, decoration: BoxDecoration(color: end ? AppColors.live : AppColors.accent, borderRadius: BorderRadius.circular(end ? 3 : 5))),
+                      Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, color: empty ? AppColors.muted : AppColors.text))),
+                    ]),
+                  ),
+                );
+            return MapView(
+              scene: tripScene(s, s.journeys.firstOrNull, 'plan${s.from?.name}${to?.name}'),
+              top: Container(
+                padding: const EdgeInsets.fromLTRB(14, 3, 4, 3),
+                decoration: BoxDecoration(
+                    color: AppColors.panel,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 18, offset: Offset(0, 6))]),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(children: [
+                      place(s.from?.name ?? 'My location', false, () => _pick(context, from: true)),
+                      const Divider(height: 1, color: AppColors.line),
+                      place(to?.name ?? 'Where to?', true, () => _pick(context, from: false), empty: to == null),
+                    ]),
+                  ),
+                  IconTap('swap', spin: true, label: 'Swap start and destination', onTap: to == null ? null : c.swap),
+                ]),
+              ),
+              header: to == null
+                  ? const Text('Where are you going?', style: T.title)
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Chips(children: [
+                        AppChip(s.when == null ? 'Leave now' : 'Leave ${clock(s.when!)}', icon: 'clock', on: s.when != null, onTap: () => _when(context)),
+                        AppChip('Metro', on: s.includeMetro, onTap: () {
+                          sl<SavedCubit>().setIncludeMetro(!s.includeMetro);
+                          c.setIncludeMetro(!s.includeMetro);
+                        }),
+                        AppChip('Walk up to ${s.walkMaxMins} min', onTap: () {
+                          final n = {10: 15, 15: 25, 25: 10}[s.walkMaxMins] ?? 15;
+                          sl<SavedCubit>().setWalkMax(n);
+                          c.setWalkMax(n);
+                        }),
+                      ]),
+                      const SizedBox(height: 4),
+                      Segments(
+                          items: const {PlanSort.fastest: 'Fastest', PlanSort.leastWalking: 'Less walking', PlanSort.cheapest: 'Cheapest'},
+                          value: s.sort,
+                          onChanged: c.setSort),
+                    ]),
+              children: to == null
+                  ? [
+                      AppRow(
+                          first: true,
+                          leading: const AppIcon('home'),
+                          title: 'Home',
+                          sub: saved.home?.name ?? 'Tap to set',
+                          onTap: () => saved.home == null ? _set(context, true) : c.setTo(saved.home)),
+                      AppRow(
+                          leading: const AppIcon('work'),
+                          title: 'Work',
+                          sub: saved.work?.name ?? 'Tap to set',
+                          onTap: () => saved.work == null ? _set(context, false) : c.setTo(saved.work)),
+                      for (final p in saved.recents) AppRow(leading: const AppIcon('clock'), title: p.name, sub: p.detail, onTap: () => c.setTo(p)),
+                      if (saved.recents.isEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Search for a place', onTap: () => _pick(context, from: false))),
+                    ]
+                  : [
+                      if (s.loading)
+                        const Loading(rows: 4)
+                      else if (s.noLocation)
+                        Empty('Location is off', 'Turn it on, or choose where you are starting from.', actions: [BigButton('Choose a start', onTap: () => _pick(context, from: true))])
+                      else if (s.error != null)
+                        Empty('Could not plan this trip', s.error!, actions: [BigButton('Try again', onTap: c.plan)])
+                      else if (s.planned && s.journeys.isEmpty)
+                        Empty('No way found', s.includeMetro ? 'No direct bus or metro links these places. Two-bus trips are only on the website for now.' : 'Try turning metro on.'),
+                      for (final (i, j) in s.journeys.indexed) Enter(id: 'trip${to.lat}${j.key}', index: i, child: JourneyCard(j, best: i == 0, index: i)),
+                    ],
+            );
+          },
+        ),
+      );
+}
+
+class JourneyCard extends StatelessWidget {
+  const JourneyCard(this.j, {super.key, this.best = false, this.index = 0});
+  final int index;
+  final Journey j;
+  final bool best;
+
+  @override
+  Widget build(BuildContext context) {
+    final arrive = j.arriveAt, leave = j.leaveIn, now = DateTime.now();
+    int flex(int secs) => (secs / 30).round().clamp(1, 1000);
+    final walkColor = leave != null && leave < 90 ? AppColors.warn : (best ? AppColors.live : AppColors.muted);
+    return Tap(
+      onTap: () {
+        context.read<PlanCubit>().selectJourney(j.key);
+        sl<Nav>().push(TripRef(j.key));
+      },
+      child: Container(
+        padding: EdgeInsets.fromLTRB(0, 13, 0, arrive == null ? 13 : 4),
+        decoration: BoxDecoration(border: best ? null : const Border(top: BorderSide(color: AppColors.line))),
+        child: Column(children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+                Text(arrive == null ? '${segName(j.segs.first)}, no bus right now' : 'Arrive ${clock(arrive)}', style: best ? T.title : T.item),
+                Text(leave == null ? 'Nothing live you can catch' : leaveText(leave),
+                    style: leave == null ? T.meta : TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: walkColor)),
+              ]),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
+              if (arrive != null) EtaText(tripSecs(j, now, later: context.read<PlanCubit>().state.when != null), size: best ? 29 : 22, color: AppColors.text),
+              if (j.fare != null) Text('₹${j.fare}', style: T.meta),
+              if (j.scheduled) const Text('scheduled', style: T.meta),
+            ]),
+          ]),
+          if (arrive != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: SizedBox(
+                height: 30,
+                child: Unroll(index: index, child: Row(spacing: 3, children: [
+                  Expanded(flex: flex(j.walkStart), child: const _WalkBar()),
+                  for (final (i, g) in j.segs.indexed) ...[
+                    if (i > 0) const SizedBox(width: 12, child: _WalkBar()),
+                    Expanded(
+                      flex: flex(g.dep == null || g.arr == null ? 600 : g.arr!.difference(g.dep!).inSeconds),
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 54),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: segColor(g), borderRadius: BorderRadius.circular(6)),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(segName(g), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white))),
+                      ),
+                    ),
+                  ],
+                  Expanded(flex: flex(j.walkEnd), child: const _WalkBar()),
+                ])),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Walking, as diagonal stripes.
+class _WalkBar extends StatelessWidget {
+  const _WalkBar();
+  @override
+  Widget build(BuildContext context) => ClipRRect(borderRadius: BorderRadius.circular(6), child: const SizedBox.expand(child: CustomPaint(painter: _Stripes())));
+}
+
+class _Stripes extends CustomPainter {
+  const _Stripes();
+  @override
+  void paint(Canvas c, Size s) {
+    c
+      ..clipRect(Offset.zero & s)
+      ..drawRect(Offset.zero & s, Paint()..color = const Color(0xFF333333));
+    final p = Paint()
+      ..color = const Color(0xFF555555)
+      ..strokeWidth = 4;
+    for (var x = -s.height; x < s.width + s.height; x += 11) {
+      c.drawLine(Offset(x, s.height + 2), Offset(x + s.height + 4, -2), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Stripes o) => false;
+}
+
+/// The steps of one trip.
+class TripView extends StatelessWidget {
+  const TripView(this.id, {super.key});
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => MetroHost(
+        builder: (context, _, now) => BlocBuilder<PlanCubit, PlanState>(builder: (context, s) {
+          final j = s.journeys.where((j) => j.key == id).firstOrNull, to = s.to?.name ?? '';
+          final top = TopBar.back(context, children: [Expanded(child: Text('To $to', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)))]);
+          if (j == null) {
+            return MapView(scene: tripScene(s, null, 'trip'), top: top, header: const SizedBox.shrink(), children: [
+              Empty('This trip is no longer available', 'The times have changed.', actions: [BigButton('See other trips', onTap: sl<Nav>().back)])
+            ]);
+          }
+          final leave = j.leaveIn, arrive = j.arriveAt, bus = j.bus;
+          final steps = <Widget>[
+            _Step('walk', 'Walk to ${j.segs.first.fromName}${j.segs.first is MetroSeg ? ' metro' : ''}', '${minsOf(j.walkStart)} min',
+                leave == null ? null : now.add(Duration(seconds: leave < 0 ? 0 : leave))),
+            for (final (i, g) in j.segs.indexed) ...[
+              if (i > 0)
+                g is MetroSeg && j.segs[i - 1] is MetroSeg
+                    ? _Step('walk', 'Change at ${g.fromName}', 'About 4 min', null)
+                    : _Step('walk', 'Walk to ${g.fromName}${g is MetroSeg ? ' metro' : ''}', '${minsOf(g.walkBefore)} min', null),
+              switch (g) {
+                BusSeg(:final option) => _Step('track', option.ride.routeNo,
+                    '${option.bus?.bus == null ? '' : '${option.bus!.bus!.vNo}\n'}Get off at ${g.toName}${g.scheduled ? '. Scheduled.' : ''}', g.dep,
+                    color: segColor(g)),
+                MetroSeg(:final leg) => _Step('metro', '${leg.lineName} Line to ${leg.towards}',
+                    '${leg.stops} ${leg.stops == 1 ? 'stop' : 'stops'}, get off at ${g.toName}. Scheduled.', g.dep,
+                    color: segColor(g)),
+              },
+            ],
+            _Step('walk', 'Walk to $to', '${minsOf(j.walkEnd)} min', arrive?.subtract(Duration(seconds: j.walkEnd))),
+            _Step('flag', to, 'You are there', arrive, last: true),
+          ];
+          return MapView(
+            scene: tripScene(s, j, 'trip'),
+            top: top,
+            header: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(arrive == null ? 'No bus right now' : 'Arrive ${clock(arrive)}', style: T.title),
+                  if (leave != null)
+                    Text(leaveText(leave), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: leave < 90 ? AppColors.warn : AppColors.live)),
+                ]),
+              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
+                if (arrive != null) EtaText(tripSecs(j, now, later: s.when != null), color: AppColors.text),
+                if (j.fare != null) Text('₹${j.fare}', style: T.meta),
+              ]),
+            ]),
+            cta: bus == null
+                ? _Remind(j.segs.first as MetroSeg, j.walkStart)
+                : RideButton(
+                    j.scheduled ? 'Scheduled, nothing to track yet' : bus.bus == null ? 'No live bus to track' : 'Track ${bus.ride.routeNo}',
+                    livery: serviceTag(bus.ride.routeNo, bus.ride.tags),
+                    onRide: bus.bus == null || j.scheduled
+                        ? null
+                        : () async {
+                            final err = await context.read<PlanCubit>().track(option: bus, alertMins: sl<SavedCubit>().state.alertMins);
+                            if (!context.mounted) return null;
+                            return () {
+                              toast(context, err ?? "Tracking ${bus.ride.routeNo}. It's on your lock screen too.");
+                              if (err == null) sl<Nav>().go(AppTab.tracking);
+                            };
+                          },
+                  ),
+            children: steps,
+          );
+        }),
+      );
+}
+
+class _Dashes extends CustomPainter {
+  const _Dashes();
+  @override
+  void paint(Canvas c, Size s) {
+    for (var y = 0.0; y < s.height; y += 11) {
+      c.drawRect(Rect.fromLTWH(0, y, s.width, (s.height - y).clamp(0, 5)), Paint()..color = const Color(0xFF777777));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes o) => false;
+}
+
+class _Remind extends StatelessWidget {
+  const _Remind(this.seg, this.walk);
+  final MetroSeg seg;
+  final int walk;
+  @override
+  Widget build(BuildContext context) => RideButton('Remind me to leave',
+      kind: 'metro', livery: seg.leg.lineName, onRide: () => remindMetro(context, seg.fromName, seg.leg.dep, walk));
+}
+
+class _Step extends StatelessWidget {
+  const _Step(this.icon, this.title, this.sub, this.at, {this.color, this.last = false});
+  final String icon, title, sub;
+  final DateTime? at;
+  final Color? color;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: 30,
+            child: Column(children: [
+              const SizedBox(height: 10),
+              AppIcon(icon),
+              if (!last)
+                Expanded(
+                  child: Container(
+                    width: 6,
+                    margin: const EdgeInsets.only(top: 5),
+                    decoration: color == null ? null : BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+                    child: color == null ? const CustomPaint(painter: _Dashes()) : null,
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 10, 8, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: T.item), Text(sub, style: T.meta)]),
+            ),
+          ),
+          if (at != null) Padding(padding: const EdgeInsets.only(top: 13), child: Text(clock(at!), style: T.meta)),
+        ]),
+      );
+}
