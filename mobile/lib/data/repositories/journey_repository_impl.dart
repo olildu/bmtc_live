@@ -6,12 +6,14 @@ import '../../core/failure.dart';
 import '../../core/geo.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/metro.dart';
+import '../../domain/entities/trip.dart';
 import '../../domain/logic/live_logic.dart';
+import '../../domain/logic/trip_logic.dart';
 import '../../domain/repositories/journey_repository.dart';
 import '../datasources/bmtc_api_remote.dart';
 import '../models/dtos.dart';
 
-const _maxRides = 10, _maxStationRides = 14;
+const _maxRides = 10, _maxStationRides = 14, _maxPairs = 30;
 
 /// Photon refuses Dart's default client name.
 const _client = {'user-agent': 'flutter-app/1.0'};
@@ -43,47 +45,56 @@ class JourneyRepositoryImpl implements JourneyRepository {
   }
 
   @override
-  Future<List<Ride>> directRides(Place from, Place to) async {
+  Future<FoundTrips> trips(Place from, Place to, {DateTime? at}) async {
     final j = await api.get('/api/plan', {
-      'flat': '${from.lat}', 'flon': '${from.lon}', 'tlat': '${to.lat}', 'tlon': '${to.lon}',
+      ..._ends(from, to),
+      if (at != null) 'at': '${at.millisecondsSinceEpoch}',
     }) as Map<String, dynamic>;
-    final best = <String, Map<String, dynamic>>{};
-    for (final o in (j['journeys'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
-      final rides = [for (final l in o['legs'] as List) if (l['mode'] != 'walk') l];
-      if (rides.length != 1 || rides.first['mode'] != 'bus') continue;
-      final no = routeNo('${rides.first['name']}');
-      final seen = best[no];
-      if (seen == null || _num(o['totalTime']) < _num(seen['totalTime'])) best[no] = o;
-    }
-    final picked = best.entries.toList()..sort((a, b) => _num(a.value['totalTime']).compareTo(_num(b.value['totalTime'])));
-    final top = picked.take(_maxRides).toList();
-    if (top.isEmpty) return const [];
-
-    Map<String, dynamic> leg(Map<String, dynamic> o) =>
-        (o['legs'] as List).firstWhere((l) => l['mode'] == 'bus') as Map<String, dynamic>;
-    final pairs = {for (final e in top) '${leg(e.value)['board']['id']}>${leg(e.value)['alight']['id']}'};
-    final groups = await _groups(pairs);
-    return [
-      for (final e in top)
-        () {
-          final l = leg(e.value);
-          final board = StopDto.fromJson(l['board'] as Map<String, dynamic>);
-          final alight = StopDto.fromJson(l['alight'] as Map<String, dynamic>);
-          return Ride(
-            routeId: '${l['routeId']}',
-            routeNo: e.key,
-            routeIds: _ids(groups, '${l['routeId']}', e.key, board, alight),
-            tags: [for (final t in l['tags'] as List? ?? const []) '$t'],
-            board: board,
-            alight: alight,
-            walkStart: _num(e.value['walkStart']).round(),
-            walkEnd: _num(e.value['walkEnd']).round(),
-            rideSecs: _num(l['travelTime']).round(),
-            fare: e.value['fare'] as num?,
-          );
-        }(),
+    final all = [
+      for (final o in [...?j['journeys'] as List?, ...?j['partial'] as List?].whereType<Map<String, dynamic>>()) ?TripPlanDto.fromJson(o, from, to),
     ];
+    final single = <String, (Ride, num)>{};
+    for (final o in (j['journeys'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
+      final p = TripPlanDto.fromJson(o, from, to);
+      if (p == null || p.legs.length != 1 || p.legs.single is! PlanBus) continue;
+      final l = (p.legs.single as PlanBus).ride, time = _num(o['totalTime']), seen = single[l.routeNo];
+      if (seen != null && seen.$2 <= time) continue;
+      single[l.routeNo] = (l.copyWith(walkStart: _num(o['walkStart']).round(), walkEnd: _num(o['walkEnd']).round(), fare: o['fare'] as num?), time);
+    }
+    final rides = (single.values.toList()..sort((a, b) => a.$2.compareTo(b.$2))).take(_maxRides).map((e) => e.$1).toList();
+    final plans = pickPlans([for (final p in all) if (p.remainingM != null || p.legs.length > 1) p], from, to);
+    final groups = await _groups({
+      for (final r in [...rides, for (final p in plans) ...p.rides]) '${r.board.id}>${r.alight.id}',
+    });
+    Ride grouped(Ride r) => r.copyWith(routeIds: _ids(groups, r.routeId, r.routeNo, r.board, r.alight));
+    return FoundTrips(
+      rides: rides.map(grouped).toList(),
+      plans: [
+        for (final p in plans)
+          TripPlan(key: p.key, fare: p.fare, remainingM: p.remainingM, legs: [
+            for (final l in p.legs) l is PlanBus ? PlanBus(grouped(l.ride), dep: l.dep, arr: l.arr) : l,
+          ]),
+      ],
+    );
   }
+
+  @override
+  Future<List<Ride>> directRides(Place from, Place to) async {
+    final j = await api.get('/api/direct', _ends(from, to)) as List;
+    final best = <String, Ride>{};
+    for (final r in j.whereType<Map<String, dynamic>>()) {
+      final no = routeNo('${r['name']}');
+      // Least walking first, so the first of a route number is the one to keep.
+      if (best.containsKey(no) || best.length == _maxRides) continue;
+      best[no] = RideDto.fromJson(r, walkFrom: (lat: from.lat, lon: from.lon), walkTo: (lat: to.lat, lon: to.lon));
+    }
+    if (best.isEmpty) return const [];
+    final groups = await _groups({for (final r in best.values) '${r.board.id}>${r.alight.id}'});
+    return [for (final r in best.values) r.copyWith(routeIds: _ids(groups, r.routeId, r.routeNo, r.board, r.alight))];
+  }
+
+  static Map<String, String> _ends(Place from, Place to) =>
+      {'flat': '${from.lat}', 'flon': '${from.lon}', 'tlat': '${to.lat}', 'tlon': '${to.lon}'};
 
   @override
   Future<List<StationRide>> ridesToStations(Place from, List<MetroStation> stations) async {
@@ -126,7 +137,7 @@ class JourneyRepositoryImpl implements JourneyRepository {
 
   Future<Map<String, dynamic>> _groups(Set<String> pairs) async {
     try {
-      return await api.get('/api/group', {'p': pairs.join(',')}) as Map<String, dynamic>;
+      return await api.get('/api/group', {'p': pairs.take(_maxPairs).join(',')}) as Map<String, dynamic>;
     } catch (_) {
       // Without the groups each ride still has its own route ID.
       return const {};

@@ -21,7 +21,8 @@ class AppColors {
   static const ordinary = Color(0xFF3D63E0);
   static const feeder = Color(0xFFC2741A);
   static const ac = Color(0xFF0F8577);
-  static const airport = Color(0xFF8250D8);
+  /// Red, so an airport bus never looks like the Purple Line.
+  static const airport = Color(0xFFC93C30);
   static const night = Color(0xFF1B2550);
 }
 

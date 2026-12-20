@@ -13,7 +13,7 @@ private enum Palette {
     static let ordinary = Color(red: 0.239, green: 0.388, blue: 0.878)
     static let feeder = Color(red: 0.761, green: 0.455, blue: 0.102)
     static let ac = Color(red: 0.059, green: 0.522, blue: 0.467)
-    static let airport = Color(red: 0.510, green: 0.314, blue: 0.847)
+    static let airport = Color(red: 0.788, green: 0.235, blue: 0.188)
 
     static func route(_ tag: String) -> Color {
         switch tag.lowercased() {

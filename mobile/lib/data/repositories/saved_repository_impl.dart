@@ -24,6 +24,7 @@ class SavedRepositoryImpl implements SavedRepository {
         alertMins: j['alertMins'] as int? ?? blank.alertMins,
         walkMaxMins: j['walkMaxMins'] as int? ?? blank.walkMaxMins,
         includeMetro: j['includeMetro'] as bool? ?? blank.includeMetro,
+        includeTwoBus: j['includeTwoBus'] as bool? ?? blank.includeTwoBus,
         onboarded: j['onboarded'] as bool? ?? blank.onboarded,
       );
     } catch (_) {
@@ -44,6 +45,7 @@ class SavedRepositoryImpl implements SavedRepository {
           'alertMins': s.alertMins,
           'walkMaxMins': s.walkMaxMins,
           'includeMetro': s.includeMetro,
+          'includeTwoBus': s.includeTwoBus,
           'onboarded': s.onboarded,
         }));
   }

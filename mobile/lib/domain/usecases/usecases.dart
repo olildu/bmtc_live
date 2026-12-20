@@ -4,6 +4,7 @@ import '../entities/entities.dart';
 import '../entities/metro.dart';
 import '../entities/saved.dart';
 import '../entities/timetable.dart';
+import '../entities/trip.dart';
 import '../logic/metro_logic.dart' show stationEntry;
 import '../repositories/journey_repository.dart';
 import '../repositories/live_repository.dart';
@@ -87,6 +88,12 @@ class SearchPlaces {
   Future<List<Place>> call(String q) => repo.searchPlaces(q);
 }
 
+class FindTrips {
+  final JourneyRepository repo;
+  FindTrips(this.repo);
+  Future<FoundTrips> call(Place from, Place to, {DateTime? at}) => repo.trips(from, to, at: at);
+}
+
 class FindDirectRides {
   final JourneyRepository repo;
   FindDirectRides(this.repo);
@@ -127,6 +134,13 @@ class GetTimetable {
   final TimetableRepository repo;
   GetTimetable(this.repo);
   Future<TimetableDay> call(String key) => repo.day(key);
+}
+
+/// The published times of each ride's route between its two stops.
+class FindRideTimes {
+  final TimetableRepository repo;
+  FindRideTimes(this.repo);
+  Future<List<List<(int, int)>>> call(List<Ride> rides) => repo.rideTimes(rides);
 }
 
 class FindScheduledBuses {

@@ -86,6 +86,7 @@ class _LiveMapState extends State<LiveMap> {
     super.initState();
     widget.host.scene.addListener(_apply);
     widget.host.refits.addListener(_refit);
+    widget.host.flyTo.addListener(_fly);
     sl<LoadMetro>()().then((m) {
       _metro = m;
       if (mounted) _apply();
@@ -97,6 +98,7 @@ class _LiveMapState extends State<LiveMap> {
   void dispose() {
     widget.host.scene.removeListener(_apply);
     widget.host.refits.removeListener(_refit);
+    widget.host.flyTo.removeListener(_fly);
     _anim?.cancel();
     _trains?.cancel();
     super.dispose();
@@ -143,8 +145,8 @@ class _LiveMapState extends State<LiveMap> {
     const labelled = ['!=', ['get', 'label'], ''];
     await m.addImage('pill', await _pill(const Color(0xE60E0E0E)), false, 3);
     await m.addImage('pill-on', await _pill(AppColors.text), false, 3);
-    await m.addSymbolLayer('trains', 'l-trains', vehicle());
-    await m.addSymbolLayer('trains', 'l-train-tags', tag(), filter: labelled, enableInteraction: false);
+    await m.addSymbolLayer('trains', 'l-trains', vehicle(), minzoom: 10.5); // across the whole city they would cover it
+    await m.addSymbolLayer('trains', 'l-train-tags', tag(), minzoom: 10.5, filter: labelled, enableInteraction: false);
     await m.addCircleLayer('pins', 'l-pins',
         const CircleLayerProperties(circleRadius: ['get', 'r'], circleColor: ['get', 'in'], circleStrokeColor: ['get', 'out'], circleStrokeWidth: ['get', 'w']), enableInteraction: false);
     await m.addSymbolLayer('buses', 'l-buses', vehicle());
@@ -205,13 +207,14 @@ class _LiveMapState extends State<LiveMap> {
         ]));
     final net = _metro;
     if (net != null) {
-      final on = s.metro ? net.lines.where((l) => s.metroLines?.contains(l.name) ?? true).toList() : const <MetroLine>[];
+      final on = s.metro && s.stationIds == null ? net.lines.where((l) => s.metroLines?.contains(l.name) ?? true).toList() : const <MetroLine>[];
       _setIfChanged('metro', '${on.map((l) => l.name).join()}${s.metroOpacity}',
           () => _fc([for (final l in on) _line(l.shape, {'color': hexOf(metroColor(l.name)), 'o': s.metroOpacity})]));
-      final names = {for (final l in on) l.name};
-      _setIfChanged('stations', names.join(), () => _fc([
+      final names = {for (final l in on) l.name}, only = s.stationIds;
+      _setIfChanged('stations', '${names.join()}|${only?.join()}', () => _fc([
+
             for (final st in net.stations)
-              if (st.lines.any(names.contains))
+              if (only?.contains(st.id) ?? st.lines.any(names.contains))
                 _point(st.id, st.lat, st.lon, {'name': st.name, 'color': st.lines.length > 1 ? '#ffffff' : hexOf(metroColor(st.lines.first))}),
           ]));
     }
@@ -227,7 +230,7 @@ class _LiveMapState extends State<LiveMap> {
   void _drawTrains() {
     final net = _metro, s = _scene;
     if (!_ready || net == null || s.hidden) return;
-    if (!s.metro) {
+    if (!s.metro || s.stationIds != null) {
       _setIfChanged('trains', 'none', () => _fc(const []));
       return;
     }
@@ -319,15 +322,23 @@ class _LiveMapState extends State<LiveMap> {
   }
 
   Size get _size => context.size ?? MediaQuery.sizeOf(context);
-  static const _top = 210.0;
   /// The sheet's top edge is at the same height with the tab bar or, on taller views, with a button below it.
   double get _bottom {
     final h = _size.height, full = h > MediaQuery.sizeOf(context).height - 10;
     return full ? h - (h - 88) * .52 : h * .48;
   }
 
-  Future<void> _refit() async {
-    final map = _map, pts = _scene.fit;
+  Future<void> _refit() => _show(_scene.fit);
+
+  void _fly() {
+    final p = widget.host.flyTo.value;
+    if (p == null) return;
+    widget.host.flyTo.value = null;
+    _show([p]);
+  }
+
+  Future<void> _show(List<LatLon> pts) async {
+    final map = _map;
     if (map == null || !_ready || pts.isEmpty) return;
     var s = pts.first.lat, n = s, w = pts.first.lon, e = w;
     for (final p in pts) {
@@ -343,7 +354,7 @@ class _LiveMapState extends State<LiveMap> {
     _fitting = true;
     await map.animateCamera(
         CameraUpdate.newLatLngBounds(LatLngBounds(southwest: LatLng(s, w), northeast: LatLng(n, e)),
-            left: 44, right: 44, top: _top, bottom: _bottom + 44),
+            left: 44, right: 44, top: _scene.top, bottom: _bottom + 44),
         duration: const Duration(milliseconds: 650));
     if (!mounted) return;
     _base = await _visibleCentre();

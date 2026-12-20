@@ -4,12 +4,10 @@ import '../entities/metro.dart';
 import 'live_logic.dart';
 import 'metro_logic.dart';
 import 'plan_logic.dart';
+import 'trip_logic.dart';
 
 const _maxStationRides = 2;
 const _destinationMetres = 1900.0;
-
-/// After the last train the next one is tomorrow morning: that is no metro tonight.
-const _maxTrainWait = Duration(hours: 1);
 
 Journey busJourney(RideOption o, DateTime now) {
   final bus = o.bus, dep = bus == null ? o.scheduledDep : now.add(Duration(seconds: bus.eta));
@@ -22,17 +20,6 @@ Journey busJourney(RideOption o, DateTime now) {
     arriveAt: o.arriveAt,
     fare: o.ride.fare,
   );
-}
-
-MetroTrip? _tripSoon(MetroNetwork net, String from, String to, DateTime ready) {
-  final t = net.trip(from, to, ready);
-  if (t == null) return null;
-  var at = ready;
-  for (final l in t.legs) {
-    if (l.dep.difference(at) > _maxTrainWait) return null;
-    at = l.arr;
-  }
-  return t;
 }
 
 /// Stations close enough to walk from at the end.
@@ -58,7 +45,7 @@ List<Journey> metroJourneys(MetroNetwork net, Place from, Place to, int walkMaxM
   for (final (station: a, metres: _) in net.near(from.lat, from.lon, within: walkMaxMins * 61 + 400).take(2)) {
     final walk = walkSecs(from.lat, from.lon, a.lat, a.lon);
     for (final b in destinationStations(net, to)) {
-      final t = _tripSoon(net, a.id, b.id, start.add(Duration(seconds: walk)));
+      final t = tripSoon(net, a.id, b.id, start.add(Duration(seconds: walk)));
       if (t == null) continue;
       final end = walkSecs(b.lat, b.lon, to.lat, to.lon);
       out.add(Journey(
@@ -87,7 +74,7 @@ List<Journey> busMetroJourneys(
       if (option.arriveAt == null && key != keep) continue;
       final ride = busJourney(option, now);
       final ready = option.arriveAt ?? now.add(Duration(seconds: option.totalSecs));
-      final t = _tripSoon(net, stationId, end.id, ready);
+      final t = tripSoon(net, stationId, end.id, ready);
       if (t == null) continue;
       final walk = walkSecs(end.lat, end.lon, to.lat, to.lon), busFare = r.fare, metroFare = t.fare;
       out.add(Journey(
@@ -119,7 +106,7 @@ List<Journey> sortJourneys(List<Journey> all, PlanSort sort) => [...all]..sort((
     return t != 0 ? t : a.key.compareTo(b.key);
   });
 
-/// Every way there setting off at [start], best first. [rides] and [stationRides] are already scored for it.
+/// Every way there setting off at [start], best first. [rides], [stationRides] and [trips] are already scored for it.
 List<Journey> buildJourneys({
   required List<RideOption> rides,
   required List<({RideOption option, String stationId})> stationRides,
@@ -131,12 +118,17 @@ List<Journey> buildJourneys({
   required DateTime now,
   DateTime? start,
   String? keep,
+  List<Journey> trips = const [],
 }) {
   bool near(RideOption o) => o.ride.walkStart <= walkMaxMins * 60;
-  return sortJourneys([
+  // Stations are sparser than stops, so a walk to one can be 400 m longer.
+  bool close(Journey j) => j.walkStart <= walkMaxMins * 60 + (j.segs.first is MetroSeg ? 400 * 1.3 / 80 * 60 : 0);
+  return dedupe(sortJourneys([
     for (final o in rides) if (near(o)) busJourney(o, now),
     if (net != null) ...metroJourneys(net, from, to, walkMaxMins, start ?? now, now),
     if (net != null)
       ...busMetroJourneys(net, [for (final r in stationRides) if (near(r.option)) r], to, now, keep: keep),
-  ], sort);
+    for (final j in trips)
+      if (close(j) && (net != null || !j.byMetro)) j,
+  ], sort), keep: keep);
 }

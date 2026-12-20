@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
 import '../../core/theme.dart';
+import '../../domain/entities/entities.dart';
 import '../../domain/entities/journey.dart';
 import '../../domain/entities/saved.dart';
 import '../../domain/logic/plan_logic.dart';
+import '../../domain/logic/trip_logic.dart';
 import '../kit/icons.dart';
+import '../kit/links.dart';
 import '../kit/motion.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
@@ -28,7 +31,31 @@ int tripSecs(Journey j, DateTime now, {required bool later}) {
   return later ? left - (j.leaveIn ?? 0) : left;
 }
 
+/// "AC", "AC, Airport" or nothing for an ordinary bus.
+String serviceName(JourneySeg s) => switch (s) {
+      BusSeg(:final option) => switch (serviceTag(option.ride.routeNo, option.ride.tags)) {
+          'Airport' => 'AC airport bus',
+          'AC' => 'AC bus',
+          'Feeder' => 'metro feeder',
+          _ => '',
+        },
+      _ => '',
+    };
+
+/// What kind of trip it is, in one line under its times.
+String tripNotes(Journey j) => [
+      '${minsOf(j.walkSecs)} min walk',
+      for (final t in {for (final s in j.segs) serviceName(s)}) if (t.isNotEmpty) t,
+      if (j.byMetro) 'metro scheduled',
+      if (j.arriveAt != null && j.scheduled) 'bus from the timetable',
+      if (j.arriveAt != null && j.estimated) 'part estimated',
+    ].join(', ');
+
 String leaveText(int secs) => secs < 45 ? 'Leave now' : 'Leave in ${minsOf(secs)} min';
+
+/// Why a live bus is not the one to take.
+String missedText(RideOption o, DateTime now) =>
+    '${(o.missed!.bus?.vNo ?? '').isEmpty ? 'A bus' : o.missed!.bus!.vNo} is live, but gets to ${o.ride.board.name} at ${clock(now.add(Duration(seconds: o.missed!.eta)))}, ${minsOf(o.missedBy)} min before you';
 
 MapScene tripScene(PlanState s, Journey? j, String key) {
   final from = s.fromPos, to = s.to;
@@ -39,24 +66,35 @@ MapScene tripScene(PlanState s, Journey? j, String key) {
         MetroSeg(:final leg) => leg.shape,
       };
   const walk = Color(0xFFB9C6FF);
-  final a = j.segs.first, z = j.segs.last, bus = j.bus;
-  final lines = [for (final g in j.segs) SceneLine(pts(g).length > 1 ? pts(g) : [[g.fromLat, g.fromLon], [g.toLat, g.toLon]], segColor(g), width: 6)];
+  final a = j.segs.first, z = j.segs.last;
+  final lines = [
+    for (final g in j.segs)
+      if (pts(g).length > 1 ? pts(g) : [[g.fromLat, g.fromLon], [g.toLat, g.toLon]] case final p) ...[
+        SceneLine(p, segColor(g), width: g is MetroSeg ? 8 : 6),
+        // A white core marks rails, so a train never looks like a bus of a similar colour.
+        if (g is MetroSeg) SceneLine(p, Colors.white, width: 2),
+      ],
+  ];
   return MapScene(
     key: '$key${j.key}',
+    top: key == 'trip' ? 130 : 210,
     fit: [?me, ?end, for (final g in j.segs) ...[(lat: g.fromLat, lon: g.fromLon), (lat: g.toLat, lon: g.toLon)]],
     lines: [
       ...lines,
       if (me != null) SceneLine([[me.lat, me.lon], [a.fromLat, a.fromLon]], walk, dashed: true),
       for (var i = 1; i < j.segs.length; i++)
         SceneLine([[j.segs[i - 1].toLat, j.segs[i - 1].toLon], [j.segs[i].fromLat, j.segs[i].fromLon]], walk, dashed: true),
-      if (end != null) SceneLine([[z.toLat, z.toLon], [end.lat, end.lon]], walk, dashed: true),
+      if (end != null && j.remainingM == null) SceneLine([[z.toLat, z.toLon], [end.lat, end.lon]], walk, dashed: true),
     ],
     pin: (lat: a.fromLat, lon: a.fromLon),
     end: end,
     metro: j.segs.any((g) => g is MetroSeg),
-    metroOpacity: .3,
-    metroLines: {for (final g in j.segs) if (g is MetroSeg) g.leg.lineName},
-    buses: [if (bus?.bus?.bus case final b?) sceneBus(b, bus!.ride.routeNo, tags: bus.ride.tags)],
+    stationIds: {for (final g in j.segs) if (g is MetroSeg) ...[g.leg.from.id, g.leg.to.id]},
+    buses: [
+      for (final g in j.segs)
+        if (g is BusSeg)
+          if (g.option.seen?.bus case final b?) sceneBus(b, g.option.ride.routeNo, tags: g.option.ride.tags),
+    ],
   );
 }
 
@@ -151,6 +189,10 @@ class PlanPage extends StatelessWidget {
                           sl<SavedCubit>().setIncludeMetro(!s.includeMetro);
                           c.setIncludeMetro(!s.includeMetro);
                         }),
+                        AppChip('2 buses', on: s.includeTwoBus, onTap: () {
+                          sl<SavedCubit>().setIncludeTwoBus(!s.includeTwoBus);
+                          c.setIncludeTwoBus(!s.includeTwoBus);
+                        }),
                         AppChip('Walk up to ${s.walkMaxMins} min', onTap: () {
                           final n = {10: 15, 15: 25, 25: 10}[s.walkMaxMins] ?? 15;
                           sl<SavedCubit>().setWalkMax(n);
@@ -184,11 +226,11 @@ class PlanPage extends StatelessWidget {
                         const Loading(rows: 4)
                       else if (s.noLocation)
                         Empty('Location is off', 'Turn it on, or choose where you are starting from.', actions: [BigButton('Choose a start', onTap: () => _pick(context, from: true))])
-                      else if (s.error != null)
-                        Empty('Could not plan this trip', s.error!, actions: [BigButton('Try again', onTap: c.plan)])
-                      else if (s.planned && s.journeys.isEmpty)
-                        Empty('No way found', s.includeMetro ? 'No direct bus or metro links these places. Two-bus trips are only on the website for now.' : 'Try turning metro on.'),
-                      for (final (i, j) in s.journeys.indexed) Enter(id: 'trip${to.lat}${j.key}', index: i, child: JourneyCard(j, best: i == 0, index: i)),
+                      else ...[
+                        if (s.error != null)
+                          Empty(s.journeys.isEmpty ? 'Could not plan this trip' : 'Buses could not be loaded', s.error!, actions: [BigButton('Try again', onTap: c.plan)]),
+                        if (s.planned) _Results(s, key: ValueKey('${to.lat},${to.lon},${s.fromPos}')) else for (final (i, j) in s.journeys.indexed) _card(to, i, j),
+                      ],
                     ],
             );
           },
@@ -196,8 +238,74 @@ class PlanPage extends StatelessWidget {
       );
 }
 
+Widget _card(Place to, int i, Journey j, {bool best = true, bool checking = false}) =>
+    Enter(key: ValueKey(j.key), id: 'trip${to.lat}${j.key}', index: i, child: JourneyCard(j, best: best && i == 0, index: i, checking: checking));
+
+/// The ways there: a summary, the ones you can catch, the rest on request, then those that only get you closer.
+class _Results extends StatefulWidget {
+  const _Results(this.s, {super.key});
+  final PlanState s;
+  @override
+  State<_Results> createState() => _ResultsState();
+}
+
+class _ResultsState extends State<_Results> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s, to = s.to!, c = context.read<PlanCubit>();
+    final ok = [for (final j in s.journeys) if (j.arriveAt != null) j], idle = [for (final j in s.journeys) if (j.arriveAt == null) j];
+    final soonest = ok.isEmpty ? null : ok.map((j) => j.arriveAt!).reduce((a, b) => a.isBefore(b) ? a : b);
+    final open = _all || !s.settled || ok.isEmpty && idle.length < 4;
+    final closer = s.closer.take(4).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (soonest != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(children: [
+            LiveDot(live: s.settled),
+            Expanded(
+              child: Text(
+                  '${ok.length} ${ok.length == 1 ? 'way' : 'ways'}, best arrives ${clock(soonest)}'
+                  '${closer.isEmpty ? '' : ', ${closer.length} more get you closer'}',
+                  style: T.meta),
+            ),
+          ]),
+        )
+      else if (!s.settled)
+        const Row(children: [LiveDot(live: false), Expanded(child: Text('Checking live buses', style: T.meta))]),
+      if (s.twoBusOnly) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Nothing simpler can be caught right now, so these take 2 buses or more.', style: T.soft)),
+      for (final (i, j) in ok.indexed) _card(to, i, j),
+      if (open) for (final (i, j) in idle.indexed) _card(to, ok.length + i, j, checking: !s.settled),
+      if (!open && idle.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: BigButton('Show ${idle.length} more with no bus right now', quiet: true, onTap: () => setState(() => _all = true)),
+        ),
+      if (s.settled && s.journeys.isEmpty && closer.isEmpty && s.twoBusHidden == 0)
+        Empty('No way found', s.includeMetro ? 'No bus or metro links these places right now.' : 'Try turning metro on.'),
+      if (s.settled && s.twoBusHidden > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: BigButton('${s.twoBusHidden} more with 2 buses or more', quiet: true, onTap: () {
+            sl<SavedCubit>().setIncludeTwoBus(true);
+            c.setIncludeTwoBus(true);
+          }),
+        ),
+      if (closer.isNotEmpty) ...[
+        const Section('Gets you closer'),
+        for (final (i, j) in closer.indexed) _card(to, i, j, best: false),
+      ],
+    ]);
+  }
+}
+
 class JourneyCard extends StatelessWidget {
-  const JourneyCard(this.j, {super.key, this.best = false, this.index = 0});
+  const JourneyCard(this.j, {super.key, this.best = false, this.index = 0, this.checking = false});
+
+  /// Live buses may still turn up.
+  final bool checking;
   final int index;
   final Journey j;
   final bool best;
@@ -205,7 +313,10 @@ class JourneyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final arrive = j.arriveAt, leave = j.leaveIn, now = DateTime.now();
+    final total = arrive == null ? 0 : arrive.difference(now).inSeconds - (leave ?? 0);
     int flex(int secs) => (secs / 30).round().clamp(1, 1000);
+    // Wide enough to read the number on a short hop at the end of a long trip.
+    int ride(JourneySeg g) => flex([g.dep == null || g.arr == null ? 600 : g.arr!.difference(g.dep!).inSeconds, total ~/ 7].reduce((a, b) => a > b ? a : b));
     final walkColor = leave != null && leave < 90 ? AppColors.warn : (best ? AppColors.live : AppColors.muted);
     return Tap(
       onTap: () {
@@ -219,15 +330,24 @@ class JourneyCard extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
-                Text(arrive == null ? '${segName(j.segs.first)}, no bus right now' : 'Arrive ${clock(arrive)}', style: best ? T.title : T.item),
-                Text(leave == null ? 'Nothing live you can catch' : leaveText(leave),
+                Text(
+                    arrive == null
+                        ? '${j.segs.map(segName).join(' + ')}${checking ? '' : ', no bus right now'}'
+                        : j.remainingM == null
+                            ? 'Arrive ${clock(arrive)}'
+                            : j.segs.last.toName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: best ? T.title : T.item),
+                if (j.remainingM != null) Text('${kmToGo(j).toStringAsFixed(1)} km to go from there', style: T.meta),
+                Text(leave == null ? (checking ? 'Checking live buses' : (j.bus?.missed == null ? 'Nothing live you can catch' : missedText(j.bus!, DateTime.now()))) : leaveText(leave),
                     style: leave == null ? T.meta : TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: walkColor)),
+                if (arrive != null) Text(tripNotes(j), style: T.meta),
               ]),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
               if (arrive != null) EtaText(tripSecs(j, now, later: context.read<PlanCubit>().state.when != null), size: best ? 29 : 22, color: AppColors.text),
               if (j.fare != null) Text('₹${j.fare}', style: T.meta),
-              if (j.scheduled) const Text('scheduled', style: T.meta),
             ]),
           ]),
           if (arrive != null)
@@ -240,7 +360,7 @@ class JourneyCard extends StatelessWidget {
                   for (final (i, g) in j.segs.indexed) ...[
                     if (i > 0) const SizedBox(width: 12, child: _WalkBar()),
                     Expanded(
-                      flex: flex(g.dep == null || g.arr == null ? 600 : g.arr!.difference(g.dep!).inSeconds),
+                      flex: ride(g),
                       child: Container(
                         constraints: const BoxConstraints(minWidth: 54),
                         alignment: Alignment.center,
@@ -249,7 +369,7 @@ class JourneyCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  Expanded(flex: flex(j.walkEnd), child: const _WalkBar()),
+                  if (j.remainingM == null) Expanded(flex: flex(j.walkEnd), child: const _WalkBar()),
                 ])),
               ),
             ),
@@ -293,56 +413,66 @@ class TripView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MetroHost(
         builder: (context, _, now) => BlocBuilder<PlanCubit, PlanState>(builder: (context, s) {
-          final j = s.journeys.where((j) => j.key == id).firstOrNull, to = s.to?.name ?? '';
+          final j = [...s.journeys, ...s.closer].where((j) => j.key == id).firstOrNull, to = s.to?.name ?? '';
           final top = TopBar.back(context, children: [Expanded(child: Text('To $to', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)))]);
           if (j == null) {
             return MapView(scene: tripScene(s, null, 'trip'), top: top, header: const SizedBox.shrink(), children: [
               Empty('This trip is no longer available', 'The times have changed.', actions: [BigButton('See other trips', onTap: sl<Nav>().back)])
             ]);
           }
-          final leave = j.leaveIn, arrive = j.arriveAt, bus = j.bus;
+          final leave = j.leaveIn, arrive = j.arriveAt, bus = j.trackable ?? j.bus, end = s.to;
+          LatLon start(JourneySeg g) => (lat: g.fromLat, lon: g.fromLon);
+          final last = j.segs.last;
           final steps = <Widget>[
             _Step('walk', 'Walk to ${j.segs.first.fromName}${j.segs.first is MetroSeg ? ' metro' : ''}', '${minsOf(j.walkStart)} min',
-                leave == null ? null : now.add(Duration(seconds: leave < 0 ? 0 : leave))),
+                leave == null ? null : now.add(Duration(seconds: leave < 0 ? 0 : leave)),
+                link: DirectionsLink(start(j.segs.first))),
             for (final (i, g) in j.segs.indexed) ...[
-              if (i > 0)
-                g is MetroSeg && j.segs[i - 1] is MetroSeg
-                    ? _Step('walk', 'Change at ${g.fromName}', 'About 4 min', null)
-                    : _Step('walk', 'Walk to ${g.fromName}${g is MetroSeg ? ' metro' : ''}', '${minsOf(g.walkBefore)} min', null),
+              if (i > 0 && g is MetroSeg && j.segs[i - 1] is MetroSeg)
+                _Step('walk', 'Change at ${g.fromName}', 'About 4 min', null)
+              else if (i > 0 && g.walkBefore < 30 && g is BusSeg && j.segs[i - 1] is BusSeg)
+                _Step('walk', 'Change at ${g.fromName}', 'Same stop', null)
+              else if (i > 0)
+                _Step('walk', 'Walk to ${g.fromName}${g is MetroSeg ? ' metro' : ''}', '${minsOf(g.walkBefore)} min', null, link: DirectionsLink(start(g))),
               switch (g) {
-                BusSeg(:final option) => _Step('track', option.ride.routeNo,
-                    '${option.bus?.bus == null ? '' : '${option.bus!.bus!.vNo}\n'}Get off at ${g.toName}${g.scheduled ? '. Scheduled.' : ''}', g.dep,
+                BusSeg(:final option) => _Step(
+                    'track',
+                    option.ride.routeNo,
+                    [
+                      if (option.bus?.bus != null)
+                        '${option.bus!.bus!.vNo}, live'
+                      else if (option.missed != null)
+                        '${missedText(option, now)}${g.dep == null ? '' : g.scheduled ? '. The timetable has the next one at ${clock(g.dep!)}' : '. The one after is not live yet, so ${clock(g.dep!)} is a guess'}'
+                      else if (g.dep == null)
+                        s.settled ? 'No live bus coming yet' : 'Checking live buses'
+                      else if (g.scheduled)
+                        'From the timetable, not live yet. About ${minsOf(option.rideSecs)} min ride'
+                      else
+                        'About ${minsOf(option.rideSecs)} min ride, no live bus yet, estimated',
+                      'Get off at ${g.toName}',
+                    ].join('\n'),
+                    g.dep,
+                    approx: g.estimated,
                     color: segColor(g)),
                 MetroSeg(:final leg) => _Step('metro', '${leg.lineName} Line to ${leg.towards}',
                     '${leg.stops} ${leg.stops == 1 ? 'stop' : 'stops'}, get off at ${g.toName}. Scheduled.', g.dep,
                     color: segColor(g)),
               },
             ],
-            _Step('walk', 'Walk to $to', '${minsOf(j.walkEnd)} min', arrive?.subtract(Duration(seconds: j.walkEnd))),
-            _Step('flag', to, 'You are there', arrive, last: true),
+            if (j.remainingM == null) ...[
+              _Step('walk', 'Walk to $to', '${minsOf(j.walkEnd)} min', arrive?.subtract(Duration(seconds: j.walkEnd)),
+                  approx: j.estimated, link: end == null ? null : DirectionsLink((lat: end.lat, lon: end.lon))),
+              _Step('flag', to, 'You are there', arrive, approx: j.estimated, last: true),
+            ] else
+              _Step('flag', '${kmToGo(j).toStringAsFixed(1)} km still to go', 'By auto, taxi or another bus from ${last.toName}', arrive,
+                  approx: j.estimated,
+                  last: true,
+                  link: end == null ? null : DirectionsLink((lat: end.lat, lon: end.lon), from: (lat: last.toLat, lon: last.toLon))),
           ];
-          return MapView(
-            scene: tripScene(s, j, 'trip'),
-            top: top,
-            header: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(arrive == null ? 'No bus right now' : 'Arrive ${clock(arrive)}', style: T.title),
-                  if (leave != null)
-                    Text(leaveText(leave), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: leave < 90 ? AppColors.warn : AppColors.live)),
-                ]),
-              ),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
-                if (arrive != null) EtaText(tripSecs(j, now, later: s.when != null), color: AppColors.text),
-                if (j.fare != null) Text('₹${j.fare}', style: T.meta),
-              ]),
-            ]),
-            cta: bus == null
-                ? _Remind(j.segs.first as MetroSeg, j.walkStart)
-                : RideButton(
-                    j.scheduled ? 'Scheduled, nothing to track yet' : bus.bus == null ? 'No live bus to track' : 'Track ${bus.ride.routeNo}',
+          Widget track(RideOption bus) => RideButton(
+                    bus.seen == null ? (bus.scheduled ? 'Scheduled, nothing to track yet' : 'No live bus to track') : 'Track ${bus.ride.routeNo}',
                     livery: serviceTag(bus.ride.routeNo, bus.ride.tags),
-                    onRide: bus.bus == null || j.scheduled
+                    onRide: bus.seen == null
                         ? null
                         : () async {
                             final err = await context.read<PlanCubit>().track(option: bus, alertMins: sl<SavedCubit>().state.alertMins);
@@ -352,7 +482,31 @@ class TripView extends StatelessWidget {
                               if (err == null) sl<Nav>().go(AppTab.tracking);
                             };
                           },
-                  ),
+                  );
+          final first = j.segs.first;
+          return MapView(
+            scene: tripScene(s, j, 'trip'),
+            top: top,
+            header: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(arrive == null ? (s.settled ? 'No bus right now' : 'Checking live buses') : '${j.remainingM == null ? 'Arrive' : 'Gets you closer by'} ${clock(arrive)}', style: T.title),
+                  if (leave != null)
+                    Text(leaveText(leave), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: leave < 90 ? AppColors.warn : AppColors.live)),
+                  Text(tripNotes(j), style: T.meta),
+                ]),
+              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
+                if (arrive != null) EtaText(tripSecs(j, now, later: s.when != null), color: AppColors.text),
+                if (j.fare != null) Text('₹${j.fare}', style: T.meta),
+              ]),
+            ]),
+            cta: first is MetroSeg
+                ? Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                    if (j.trackable case final b?) track(b),
+                    _Remind(first, j.walkStart),
+                  ])
+                : track(bus!),
             children: steps,
           );
         }),
@@ -382,7 +536,11 @@ class _Remind extends StatelessWidget {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.icon, this.title, this.sub, this.at, {this.color, this.last = false});
+  const _Step(this.icon, this.title, this.sub, this.at, {this.color, this.last = false, this.approx = false, this.link});
+
+  /// [at] is a guess.
+  final bool approx;
+  final Widget? link;
   final String icon, title, sub;
   final DateTime? at;
   final Color? color;
@@ -411,10 +569,10 @@ class _Step extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(0, 10, 8, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: T.item), Text(sub, style: T.meta)]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: T.item), Text(sub, style: T.meta), ?link]),
             ),
           ),
-          if (at != null) Padding(padding: const EdgeInsets.only(top: 13), child: Text(clock(at!), style: T.meta)),
+          if (at != null) Padding(padding: const EdgeInsets.only(top: 13), child: Text('${approx ? '~' : ''}${clock(at!)}', style: T.meta)),
         ]),
       );
 }

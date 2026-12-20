@@ -16,7 +16,7 @@ final liveries = <String, Map<String, int>>{
   'Non-AC': _base,
   'Feeder': {..._base, 'B': 0xFFD98324, 'b': 0xFFA35D12, 'Y': 0xFFFFF0C9, 'S': 0xFFFFE2BD},
   'AC': {..._base, 'B': 0xFF159A8A, 'b': 0xFF0C6B60, 'S': 0xFFC5F3EC},
-  'Airport': {..._base, 'B': 0xFF8F5FE6, 'b': 0xFF6A3FBD, 'S': 0xFFE2D2FF},
+  'Airport': {..._base, 'B': 0xFFE0503F, 'b': 0xFF9C2F24, 'S': 0xFFFFD5CC},
   'Purple': _metro(0xFFA56BF0, 0xFF6C3AA8),
   'Green': _metro(0xFF35B055, 0xFF1C6B31),
   'Yellow': _metro(0xFFE8C52B, 0xFF9A7E0C),

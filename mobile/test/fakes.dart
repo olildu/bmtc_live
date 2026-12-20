@@ -4,6 +4,7 @@ import 'package:bmtc_live/core/di.dart';
 import 'package:bmtc_live/core/geo.dart';
 import 'package:bmtc_live/domain/entities/entities.dart';
 import 'package:bmtc_live/domain/entities/metro.dart';
+import 'package:bmtc_live/domain/entities/trip.dart';
 import 'package:bmtc_live/domain/repositories/journey_repository.dart';
 import 'package:bmtc_live/domain/repositories/live_activity_gateway.dart';
 import 'package:bmtc_live/domain/repositories/live_repository.dart';
@@ -78,17 +79,24 @@ class FakeLocation implements LocationRepository {
 
 class FakeJourneys implements JourneyRepository {
   List<Ride> rides = const [];
+  List<Ride> direct = const [];
+  List<TripPlan> plans = const [];
+  final asked = <DateTime?>[];
   bool fail = false;
   List<StationRide> stationRides = const [];
   List<String> askedStations = const [];
   final searches = <String>[];
   Place? from;
   @override
-  Future<List<Ride>> directRides(Place from, Place to) async {
+  Future<FoundTrips> trips(Place from, Place to, {DateTime? at}) async {
     this.from = from;
+    asked.add(at);
     if (fail) throw 'down';
-    return rides;
+    return FoundTrips(rides: rides, plans: plans);
   }
+
+  @override
+  Future<List<Ride>> directRides(Place from, Place to) async => direct;
 
   @override
   Future<List<StationRide>> ridesToStations(Place from, List<MetroStation> stations) async {
@@ -161,6 +169,7 @@ class Fakes {
       ..registerFactory(() => WatchEtas(f.live))
       ..registerFactory(() => TrackBus(f.tracking))
       ..registerFactory(() => SearchPlaces(f.journeys))
+      ..registerFactory(() => FindTrips(f.journeys))
       ..registerFactory(() => FindDirectRides(f.journeys))
       ..registerFactory(() => FindStationRides(f.journeys))
       ..registerFactory(() => GetCurrentLocation(f.location));

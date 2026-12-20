@@ -14,6 +14,10 @@ class RideOption {
   final Ride ride;
   final Arrival? bus;
 
+  /// Without a [bus] to catch: the last live one that gets to the stop before you can, and by how many seconds.
+  final Arrival? missed;
+  final int missedBy;
+
   /// When the timetable has it leave the boarding stop, if this is not a live bus.
   final DateTime? scheduledDep;
 
@@ -30,6 +34,8 @@ class RideOption {
   const RideOption({
     required this.ride,
     this.bus,
+    this.missed,
+    this.missedBy = 0,
     this.scheduledDep,
     this.leaveIn,
     required this.rideSecs,
@@ -39,16 +45,24 @@ class RideOption {
   });
 
   bool get scheduled => scheduledDep != null;
+
+  /// The live bus that can be followed, whether or not this trip is in time for it.
+  Arrival? get seen => bus ?? missed;
   int get walkSecs => ride.walkStart + ride.walkEnd;
 }
 
 String rideKey(Ride r) => '${r.routeId}@${r.board.id}>${r.alight.id}';
 
+/// The live bus closest to [ready] (seconds from now) among those that come too soon.
+Arrival? lastMissed(List<Arrival> atBoard, int ready) => atBoard.where((a) => a.eta < ready).lastOrNull;
+
 /// [wait] is how many seconds from now you set off.
 RideOption scoreRide(Ride r, List<Arrival> atBoard, Map<String, EtaReading> atAlight, DateTime now, {int wait = 0}) {
   final bus = firstCatchable(atBoard, wait + r.walkStart);
   if (bus == null) {
-    return RideOption(ride: r, rideSecs: r.rideSecs, totalSecs: wait + r.walkStart + r.rideSecs + r.walkEnd);
+    final missed = lastMissed(atBoard, wait + r.walkStart);
+    return RideOption(
+        ride: r, missed: missed, missedBy: missed == null ? 0 : wait + r.walkStart - missed.eta, rideSecs: r.rideSecs, totalSecs: wait + r.walkStart + r.rideSecs + r.walkEnd);
   }
   final drop = atAlight[bus.vehicleKey];
   final dropEta = drop != null && freshness(drop.ts, now) == Freshness.live ? drop.at(now) : -1;

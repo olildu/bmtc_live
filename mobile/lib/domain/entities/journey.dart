@@ -12,7 +12,10 @@ sealed class JourneySeg {
 class BusSeg extends JourneySeg { final RideOption option;
   /// Its times come from the timetable: there is no live bus to track.
   bool get scheduled => option.scheduled;
-  BusSeg({required this.option, required super.walkBefore, super.dep, super.arr})
+
+  /// No live bus has been seen for it yet, so its times are a guess.
+  final bool estimated;
+  BusSeg({required this.option, required super.walkBefore, super.dep, super.arr, this.estimated = false})
       : super(fromName: option.ride.board.name, toName: option.ride.alight.name, fromLat: option.ride.board.lat,
           fromLon: option.ride.board.lon, toLat: option.ride.alight.lat, toLon: option.ride.alight.lon); }
 
@@ -26,10 +29,21 @@ class Journey { final String key; final List<JourneySeg> segs; final int walkSta
   final int? leaveIn; final DateTime? arriveAt;
   /// Null when any part of it is unknown.
   final num? fare;
+
+  /// Metres still to go at the end, if this only gets you closer.
+  final int? remainingM;
   const Journey({required this.key, required this.segs, required this.walkStart, required this.walkEnd, this.leaveIn,
-    this.arriveAt, this.fare});
+    this.arriveAt, this.fare, this.remainingM});
 
   int get walkSecs => walkStart + walkEnd + segs.skip(1).fold(0, (sum, s) => sum + s.walkBefore);
   bool get scheduled => segs.any((s) => s is BusSeg && s.scheduled);
   RideOption? get bus => segs.whereType<BusSeg>().firstOrNull?.option;
+
+  /// The first bus of it that can be tracked now.
+  RideOption? get liveBus => segs.whereType<BusSeg>().map((s) => s.option).where((o) => o.bus != null).firstOrNull;
+
+  /// The one to offer to track: a bus you can catch, else a live one that comes too soon.
+  RideOption? get trackable => liveBus ?? segs.whereType<BusSeg>().map((s) => s.option).where((o) => o.missed != null).firstOrNull;
+  bool get estimated => segs.any((s) => s is BusSeg && s.estimated);
+  bool get byMetro => segs.any((s) => s is MetroSeg);
 }

@@ -77,6 +77,7 @@ class _NearbyPageState extends State<NearbyPage> {
           ].take(3);
           final close = [for (final r in live.take(2)) ?r.arrivals.first.bus];
           return MapView(
+            locate: false,
             scene: MapScene(
               key: 'near$at$_radius${close.isEmpty}',
               fit: [
@@ -126,25 +127,7 @@ class _NearbyPageState extends State<NearbyPage> {
                                   on: true, icon: 'find', floating: true, onTap: () => cubit.loadAround(moved.lat, moved.lon))),
                     ),
                   ),
-                  Tap(
-                    label: 'My location',
-                    onTap: () {
-                      if (s.isArea || s.here == null) {
-                        cubit.load();
-                      } else {
-                        nav.map.refit();
-                      }
-                    },
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: const BoxDecoration(
-                          color: AppColors.panel,
-                          shape: BoxShape.circle,
-                          boxShadow: [BoxShadow(color: Color(0x77000000), blurRadius: 12, offset: Offset(0, 4))]),
-                      child: const Center(child: _Loc()),
-                    ),
-                  ),
+                  LocateButton(onTap: () => s.isArea || s.here == null ? cubit.load() : nav.map.refit()),
                 ]),
               ),
             ]),
@@ -208,12 +191,6 @@ class _Find extends StatelessWidget {
   const _Find();
   @override
   Widget build(BuildContext context) => const AppIcon('find', size: 18, color: AppColors.soft);
-}
-
-class _Loc extends StatelessWidget {
-  const _Loc();
-  @override
-  Widget build(BuildContext context) => const IgnorePointer(child: IconTap('loc', label: 'My location'));
 }
 
 class _TrainRow extends StatelessWidget {

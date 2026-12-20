@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fakes.dart';
 
 class _Times implements TimetableRepository {
+  @override
+  Future<List<List<(int, int)>>> rideTimes(List<Ride> rides) async => const [];
   static const service = TimetableService(key: 'k', name: '500-D', from: 'Hebbala Bridge', to: 'Central Silk Board', trips: 4);
   List<TimetableService> found = const [service];
 

@@ -1,8 +1,14 @@
 import '../entities/entities.dart';
 import '../entities/metro.dart';
+import '../entities/trip.dart';
 
 abstract class JourneyRepository {
   Future<List<Place>> searchPlaces(String q);
+
+  /// Every way the trip planner knows, setting off at [at] (null is now).
+  Future<FoundTrips> trips(Place from, Place to, {DateTime? at});
+
+  /// Single buses between the stops around both ends, whatever the time of day. The planner misses some of them.
   Future<List<Ride>> directRides(Place from, Place to);
 
   /// Direct buses to stops beside up to 3 metro stations. [Ride.walkEnd] is the walk into the station.

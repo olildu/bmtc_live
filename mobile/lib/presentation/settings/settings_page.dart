@@ -48,6 +48,19 @@ class SettingsPage extends StatelessWidget {
               },
             ),
           ),
+          AppRow(
+            leading: const AppIcon('swap'),
+            title: 'Trips with 2 buses',
+            sub: 'Shown anyway when nothing simpler runs',
+            trailing: Switch.adaptive(
+              value: s.includeTwoBus,
+              activeTrackColor: AppColors.live,
+              onChanged: (v) {
+                c.setIncludeTwoBus(v);
+                plan.setIncludeTwoBus(v);
+              },
+            ),
+          ),
           const SizedBox(height: 6),
           const Text('Longest walk to the first stop', style: T.meta),
           const SizedBox(height: 8),

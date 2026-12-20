@@ -31,5 +31,6 @@ class SavedCubit extends Cubit<Saved> {
   void setAlertMins(int m) => _set(state.copyWith(alertMins: m));
   void setWalkMax(int m) => _set(state.copyWith(walkMaxMins: m));
   void setIncludeMetro(bool on) => _set(state.copyWith(includeMetro: on));
+  void setIncludeTwoBus(bool on) => _set(state.copyWith(includeTwoBus: on));
   void setOnboarded() => _set(state.copyWith(onboarded: true));
 }

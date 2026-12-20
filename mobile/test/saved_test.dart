@@ -30,6 +30,7 @@ void main() {
       ..setAlertMins(10)
       ..setWalkMax(25)
       ..setIncludeMetro(false)
+      ..setIncludeTwoBus(true)
       ..setOnboarded();
     for (var i = 0; i < 10; i++) {
       c.addRecent(p(i));
@@ -37,6 +38,7 @@ void main() {
     c.addRecent(p(5));
     await pumpEventQueue();
     final s = await repo.load();
+    expect(s.includeTwoBus, isTrue);
     expect(s.routes, {'G-2'});
     expect((s.home?.name, s.home?.detail, s.home?.lat, s.work), ('P1', 'd', 1.5, null));
     expect((s.alertMins, s.walkMaxMins, s.includeMetro, s.onboarded), (10, 25, false, true));

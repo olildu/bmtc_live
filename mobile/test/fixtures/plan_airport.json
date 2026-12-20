@@ -1,0 +1,974 @@
+{
+ "journeys": [
+  {
+   "key": "1IdSiNh3@FB9ktwYo>WPpB1PYc|ppYqHgEC@WPpB1PYc>Iq96AD39|0POyk5gS@Iq96AD39>dneIu5bn",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 228
+    },
+    {
+     "mode": "bus",
+     "routeId": "1IdSiNh3",
+     "name": "201",
+     "board": {
+      "id": "FB9ktwYo",
+      "name": "Indiranagara 12th Main",
+      "lat": 12.97026,
+      "lon": 77.64122
+     },
+     "alight": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "travelTime": 155,
+     "fare": 10,
+     "dep": 1797753230829,
+     "arr": 1797753385829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "travelTime": 5990,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760005829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "0POyk5gS",
+     "name": "281-AP PTH-KIAS",
+     "board": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "alight": {
+      "id": "dneIu5bn",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19975,
+      "lon": 77.70514
+     },
+     "travelTime": 415,
+     "fare": 10,
+     "dep": 1797760942829,
+     "arr": 1797761357829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 351
+    }
+   ],
+   "totalTime": 6936,
+   "fare": 380,
+   "walkStart": 237,
+   "walkEnd": 264
+  },
+  {
+   "key": "1IdSiNh3@FB9ktwYo>WPpB1PYc|ppYqHgEC@WPpB1PYc>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 228
+    },
+    {
+     "mode": "bus",
+     "routeId": "1IdSiNh3",
+     "name": "201",
+     "board": {
+      "id": "FB9ktwYo",
+      "name": "Indiranagara 12th Main",
+      "lat": 12.97026,
+      "lon": 77.64122
+     },
+     "alight": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "travelTime": 155,
+     "fare": 10,
+     "dep": 1797753230829,
+     "arr": 1797753385829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6635,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760650829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7071,
+   "fare": 370,
+   "walkStart": 237,
+   "walkEnd": 138
+  },
+  {
+   "key": "1IdSiNh3@QRqIu4Gh>WPpB1PYc|ppYqHgEC@WPpB1PYc>Iq96AD39|0POyk5gS@Iq96AD39>dneIu5bn",
+   "legs": [
+    {
+     "mode": "bus",
+     "routeId": "1IdSiNh3",
+     "name": "201",
+     "board": {
+      "id": "QRqIu4Gh",
+      "name": "New Horizon School",
+      "lat": 12.9689,
+      "lon": 77.64129
+     },
+     "alight": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "travelTime": 180,
+     "fare": 10,
+     "dep": 1797753205829,
+     "arr": 1797753385829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "travelTime": 5990,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760005829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "0POyk5gS",
+     "name": "281-AP PTH-KIAS",
+     "board": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "alight": {
+      "id": "dneIu5bn",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19975,
+      "lon": 77.70514
+     },
+     "travelTime": 415,
+     "fare": 10,
+     "dep": 1797760942829,
+     "arr": 1797761357829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 351
+    }
+   ],
+   "totalTime": 7109,
+   "fare": 380,
+   "walkStart": 434,
+   "walkEnd": 264
+  },
+  {
+   "key": "1IdSiNh3@QRqIu4Gh>WPpB1PYc|ppYqHgEC@WPpB1PYc>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "bus",
+     "routeId": "1IdSiNh3",
+     "name": "201",
+     "board": {
+      "id": "QRqIu4Gh",
+      "name": "New Horizon School",
+      "lat": 12.9689,
+      "lon": 77.64129
+     },
+     "alight": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "travelTime": 180,
+     "fare": 10,
+     "dep": 1797753205829,
+     "arr": 1797753385829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6635,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760650829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7244,
+   "fare": 370,
+   "walkStart": 434,
+   "walkEnd": 138
+  },
+  {
+   "key": "hJctbMVG@LcfNyGJs>WlFqgRNY|kbcnvDdB@lQ8Frmts>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 258
+    },
+    {
+     "mode": "metro",
+     "routeId": "hJctbMVG",
+     "name": "Purple line (West-East Corridor)",
+     "board": {
+      "id": "LcfNyGJs",
+      "name": "Indira Nagar",
+      "lat": 12.978295723536581,
+      "lon": 77.63851349073792
+     },
+     "alight": {
+      "id": "WlFqgRNY",
+      "name": "Benniganahalli",
+      "lat": 12.996443826519599,
+      "lon": 77.66833900859834
+     },
+     "travelTime": 433,
+     "fare": 20,
+     "dep": 1797752785829,
+     "arr": 1797753218829
+    },
+    {
+     "mode": "walk",
+     "m": 23
+    },
+    {
+     "mode": "bus",
+     "routeId": "kbcnvDdB",
+     "name": "KIA-8A",
+     "board": {
+      "id": "lQ8Frmts",
+      "name": "Tin Factory",
+      "lat": 12.99645,
+      "lon": 77.66857
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 5943,
+     "fare": 330,
+     "dep": 1797754213829,
+     "arr": 1797760156829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7246,
+   "fare": 350,
+   "walkStart": 999,
+   "walkEnd": 138
+  },
+  {
+   "key": "hJctbMVG@LcfNyGJs>WlFqgRNY|kbcnvDdB@lQ8Frmts>Iq96AD39|gInwQ8Bd@Iq96AD39>dneIu5bn",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 258
+    },
+    {
+     "mode": "metro",
+     "routeId": "hJctbMVG",
+     "name": "Purple line (West-East Corridor)",
+     "board": {
+      "id": "LcfNyGJs",
+      "name": "Indira Nagar",
+      "lat": 12.978295723536581,
+      "lon": 77.63851349073792
+     },
+     "alight": {
+      "id": "WlFqgRNY",
+      "name": "Benniganahalli",
+      "lat": 12.996443826519599,
+      "lon": 77.66833900859834
+     },
+     "travelTime": 433,
+     "fare": 20,
+     "dep": 1797752785829,
+     "arr": 1797753218829
+    },
+    {
+     "mode": "walk",
+     "m": 23
+    },
+    {
+     "mode": "bus",
+     "routeId": "kbcnvDdB",
+     "name": "KIA-8A",
+     "board": {
+      "id": "lQ8Frmts",
+      "name": "Tin Factory",
+      "lat": 12.99645,
+      "lon": 77.66857
+     },
+     "alight": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "travelTime": 5484,
+     "fare": 330,
+     "dep": 1797754213829,
+     "arr": 1797759697829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "gInwQ8Bd",
+     "name": "281-AP KLN-KIA",
+     "board": {
+      "id": "Iq96AD39",
+      "name": "Cargo Village",
+      "lat": 13.19967,
+      "lon": 77.68231
+     },
+     "alight": {
+      "id": "dneIu5bn",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19975,
+      "lon": 77.70514
+     },
+     "travelTime": 415,
+     "fare": 10,
+     "dep": 1797760101829,
+     "arr": 1797760516829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 351
+    }
+   ],
+   "totalTime": 7297,
+   "fare": 360,
+   "walkStart": 999,
+   "walkEnd": 264
+  },
+  {
+   "key": "ppYqHgEC@WPpB1PYc>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 517
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6635,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760650829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7438,
+   "fare": 360,
+   "walkStart": 933,
+   "walkEnd": 138
+  },
+  {
+   "key": "ppYqHgEC@Bz43dGat>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "Bz43dGat",
+      "name": "Thippasandra Jeevan Bhimanagara",
+      "lat": 12.97361,
+      "lon": 77.64689
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6833,
+     "fare": 360,
+     "dep": 1797753817829,
+     "arr": 1797760650829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7566,
+   "fare": 360,
+   "walkStart": 839,
+   "walkEnd": 138
+  },
+  {
+   "key": "hJctbMVG@LcfNyGJs>iaeDtxCU|kbcnvDdB@j2LDDl32>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 745
+    },
+    {
+     "mode": "metro",
+     "routeId": "hJctbMVG",
+     "name": "Purple line (West-East Corridor)",
+     "board": {
+      "id": "LcfNyGJs",
+      "name": "Indira Nagar",
+      "lat": 12.978295723536581,
+      "lon": 77.63851349073792
+     },
+     "alight": {
+      "id": "iaeDtxCU",
+      "name": "Krishnarajapura",
+      "lat": 12.99999,
+      "lon": 77.67794
+     },
+     "travelTime": 557,
+     "fare": 20,
+     "dep": 1797753265829,
+     "arr": 1797753822829
+    },
+    {
+     "mode": "walk",
+     "m": 160
+    },
+    {
+     "mode": "bus",
+     "routeId": "kbcnvDdB",
+     "name": "KIA-8A",
+     "board": {
+      "id": "j2LDDl32",
+      "name": "KR Pura Railway Station",
+      "lat": 12.99998,
+      "lon": 77.67654
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6101,
+     "fare": 330,
+     "dep": 1797754955829,
+     "arr": 1797761056829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7631,
+   "fare": 350,
+   "walkStart": 999,
+   "walkEnd": 138
+  },
+  {
+   "key": "vyGigSVr@LcfNyGJs>gKWioTGb|OVa4loxJ@ZL5yEBlN>dneIu5bn",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 745
+    },
+    {
+     "mode": "metro",
+     "routeId": "vyGigSVr",
+     "name": "Purple line (East-West Corridor)",
+     "board": {
+      "id": "LcfNyGJs",
+      "name": "Indira Nagar",
+      "lat": 12.978295723536581,
+      "lon": 77.63851349073792
+     },
+     "alight": {
+      "id": "gKWioTGb",
+      "name": "Nadaprabhu Kempegowda Station,Majestic",
+      "lat": 12.975692,
+      "lon": 77.572836
+     },
+     "travelTime": 843,
+     "fare": 40,
+     "dep": 1797753415829,
+     "arr": 1797754258829
+    },
+    {
+     "mode": "walk",
+     "m": 579
+    },
+    {
+     "mode": "bus",
+     "routeId": "OVa4loxJ",
+     "name": "281-AP KBS-KIA",
+     "board": {
+      "id": "ZL5yEBlN",
+      "name": "Kempegowda Bus Station(Majestic/KBS)",
+      "lat": 12.97751,
+      "lon": 77.57141
+     },
+     "alight": {
+      "id": "dneIu5bn",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19975,
+      "lon": 77.70514
+     },
+     "travelTime": 5564,
+     "fare": 42,
+     "dep": 1797757500829,
+     "arr": 1797763064829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 351
+    }
+   ],
+   "totalTime": 7789,
+   "fare": 82,
+   "walkStart": 999,
+   "walkEnd": 264
+  },
+  {
+   "key": "ZXOqsX5C@oi1n9Njj>r0pURKGn|ppYqHgEC@WPpB1PYc>dXF9lhdh",
+   "legs": [
+    {
+     "mode": "bus",
+     "routeId": "ZXOqsX5C",
+     "name": "MF-5",
+     "board": {
+      "id": "oi1n9Njj",
+      "name": "Indiranagara  100ft Road",
+      "lat": 12.96658,
+      "lon": 77.64141
+     },
+     "alight": {
+      "id": "r0pURKGn",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97857,
+      "lon": 77.6408
+     },
+     "travelTime": 221,
+     "fare": 10,
+     "dep": 1797752537829,
+     "arr": 1797752758829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 44
+    },
+    {
+     "mode": "bus",
+     "routeId": "ppYqHgEC",
+     "name": "KIA-4A",
+     "board": {
+      "id": "WPpB1PYc",
+      "name": "Indiranagara Police Station/KFC",
+      "lat": 12.97833,
+      "lon": 77.64065
+     },
+     "alight": {
+      "id": "dXF9lhdh",
+      "name": "Kempegowda International Airport",
+      "lat": 13.19916,
+      "lon": 77.70774
+     },
+     "travelTime": 6635,
+     "fare": 360,
+     "dep": 1797754015829,
+     "arr": 1797760650829,
+     "tags": [
+      "Vayu Vajra"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 291
+    }
+   ],
+   "totalTime": 7570,
+   "fare": 370,
+   "walkStart": 770,
+   "walkEnd": 138
+  }
+ ],
+ "partial": [
+  {
+   "key": "BcKZXu0r|2rK2t6S2",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 214
+    },
+    {
+     "mode": "bus",
+     "routeId": "BcKZXu0r",
+     "name": "360-SM",
+     "board": {
+      "id": "u7ynF0b3",
+      "name": "Indiranagara 12th Main",
+      "lat": 12.97035,
+      "lon": 77.64134
+     },
+     "alight": {
+      "id": "fSWVv82W",
+      "name": "Attibele",
+      "lat": 12.77805,
+      "lon": 77.77034
+     },
+     "travelTime": 5353,
+     "fare": 42,
+     "dep": 1797753757829,
+     "arr": 1797759110829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 166
+    },
+    {
+     "mode": "bus",
+     "routeId": "2rK2t6S2",
+     "name": "328-HG",
+     "board": {
+      "id": "pT81O4j1",
+      "name": "Attibele",
+      "lat": 12.77954,
+      "lon": 77.77046
+     },
+     "alight": {
+      "id": "JLc9kAWe",
+      "name": "Anjaneya Temple Devanahalli",
+      "lat": 13.23506,
+      "lon": 77.713
+     },
+     "travelTime": 11260,
+     "fare": 45,
+     "dep": 1797760500829,
+     "arr": 1797771760829,
+     "tags": [
+      "Ordinary"
+     ]
+    }
+   ],
+   "remainingM": 4076,
+   "fare": 87
+  },
+  {
+   "key": "O9DtSVRQ|Qqtyedad|2rK2t6S2",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 228
+    },
+    {
+     "mode": "bus",
+     "routeId": "O9DtSVRQ",
+     "name": "MF-6",
+     "board": {
+      "id": "FB9ktwYo",
+      "name": "Indiranagara 12th Main",
+      "lat": 12.97026,
+      "lon": 77.64122
+     },
+     "alight": {
+      "id": "D39eWFUj",
+      "name": "Binnamangala",
+      "lat": 12.98368,
+      "lon": 77.64049
+     },
+     "travelTime": 250,
+     "fare": 18,
+     "dep": 1797753318829,
+     "arr": 1797753568829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 301
+    },
+    {
+     "mode": "bus",
+     "routeId": "Qqtyedad",
+     "name": "316-S",
+     "board": {
+      "id": "X68McMW6",
+      "name": "Binnamangala",
+      "lat": 12.98331,
+      "lon": 77.63834
+     },
+     "alight": {
+      "id": "K1uKzfxY",
+      "name": "Budigere",
+      "lat": 13.13512,
+      "lon": 77.74753
+     },
+     "travelTime": 4375,
+     "fare": 38,
+     "dep": 1797754716829,
+     "arr": 1797759091829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "2rK2t6S2",
+     "name": "328-HG",
+     "board": {
+      "id": "K1uKzfxY",
+      "name": "Budigere",
+      "lat": 13.13512,
+      "lon": 77.74753
+     },
+     "alight": {
+      "id": "JLc9kAWe",
+      "name": "Anjaneya Temple Devanahalli",
+      "lat": 13.23506,
+      "lon": 77.713
+     },
+     "travelTime": 2986,
+     "fare": 35,
+     "dep": 1797759449829,
+     "arr": 1797762435829,
+     "tags": [
+      "Ordinary"
+     ]
+    }
+   ],
+   "remainingM": 4076,
+   "fare": 91
+  },
+  {
+   "key": "ZXOqsX5C|Qqtyedad|I6t4L1EI",
+   "legs": [
+    {
+     "mode": "walk",
+     "m": 228
+    },
+    {
+     "mode": "bus",
+     "routeId": "ZXOqsX5C",
+     "name": "MF-5",
+     "board": {
+      "id": "FB9ktwYo",
+      "name": "Indiranagara 12th Main",
+      "lat": 12.97026,
+      "lon": 77.64122
+     },
+     "alight": {
+      "id": "D39eWFUj",
+      "name": "Binnamangala",
+      "lat": 12.98368,
+      "lon": 77.64049
+     },
+     "travelTime": 250,
+     "fare": 18,
+     "dep": 1797738020829,
+     "arr": 1797738270829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "walk",
+     "m": 301
+    },
+    {
+     "mode": "bus",
+     "routeId": "Qqtyedad",
+     "name": "316-S",
+     "board": {
+      "id": "X68McMW6",
+      "name": "Binnamangala",
+      "lat": 12.98331,
+      "lon": 77.63834
+     },
+     "alight": {
+      "id": "dd0hVkuY",
+      "name": "Hittarahalli Gate",
+      "lat": 13.12333,
+      "lon": 77.74424
+     },
+     "travelTime": 4126,
+     "fare": 38,
+     "dep": 1797739416829,
+     "arr": 1797743542829,
+     "tags": [
+      "Ordinary"
+     ]
+    },
+    {
+     "mode": "bus",
+     "routeId": "I6t4L1EI",
+     "name": "316-Y",
+     "board": {
+      "id": "dd0hVkuY",
+      "name": "Hittarahalli Gate",
+      "lat": 13.12333,
+      "lon": 77.74424
+     },
+     "alight": {
+      "id": "JLc9kAWe",
+      "name": "Anjaneya Temple Devanahalli",
+      "lat": 13.23506,
+      "lon": 77.713
+     },
+     "travelTime": 2830,
+     "fare": 38,
+     "dep": 1797743902829,
+     "arr": 1797746732829,
+     "tags": [
+      "Ordinary"
+     ]
+    }
+   ],
+   "remainingM": 4076,
+   "fare": 94
+  }
+ ]
+}

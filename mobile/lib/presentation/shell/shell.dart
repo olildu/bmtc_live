@@ -33,6 +33,14 @@ class Shell extends StatelessWidget {
         listenable: nav,
         builder: (context, _) {
           final here = context.select<NearbyCubit, ({double lat, double lon})?>((c) => c.state.here), v = nav.top;
+          nav.map.locate = () {
+            if (here == null) {
+              context.read<NearbyCubit>().load();
+              toast(context, 'Finding your location');
+            } else {
+              nav.map.flyTo.value = here;
+            }
+          };
           final page = switch (v) {
             RouteRef() => RouteView(v, key: ObjectKey(v)),
             StopRef(:final stop) => StopView(stop, key: ObjectKey(v), here: here),

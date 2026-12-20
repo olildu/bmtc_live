@@ -32,6 +32,7 @@ class MapScene {
   const MapScene({
     this.key = '',
     this.fit = const [],
+    this.top = 210,
     this.lines = const [],
     this.stops = const [],
     this.pin,
@@ -40,6 +41,7 @@ class MapScene {
     this.metro = false,
     this.metroOpacity = .85,
     this.metroLines,
+    this.stationIds,
     this.trainId,
     this.onBus,
     this.onStop,
@@ -49,6 +51,9 @@ class MapScene {
   /// The camera moves to [fit] when this changes, and only then.
   final String key;
   final List<LatLon> fit;
+
+  /// Points kept clear above [fit] for what floats over the map.
+  final double top;
   final List<SceneLine> lines;
   final List<({String id, double lat, double lon})> stops;
   final LatLon? pin, end;
@@ -58,6 +63,9 @@ class MapScene {
 
   /// Null shows every line.
   final Set<String>? metroLines;
+
+  /// Set for a trip: only these stations are named, and lines and trains that are not part of it stay away.
+  final Set<String>? stationIds;
   final String? trainId;
   final void Function(String key)? onBus;
   final void Function(String id)? onStop;
@@ -76,6 +84,12 @@ class MapHost {
 
   // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
   void refit() => _refit.notifyListeners();
+
+  /// A place the map should move to, for the location button.
+  final flyTo = ValueNotifier<LatLon?>(null);
+
+  /// Set by the shell: moves to the user, or asks for their location first.
+  VoidCallback? locate;
 }
 
 /// Hands [scene] to the shared map while this widget is on screen.

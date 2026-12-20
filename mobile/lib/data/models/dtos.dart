@@ -1,4 +1,8 @@
+import '../../core/geo.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/trip.dart';
+import '../../domain/logic/live_logic.dart';
+import '../../domain/logic/trip_logic.dart';
 
 double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? double.nan;
 String _s(Object? v) => v == null ? '' : '$v';
@@ -97,4 +101,47 @@ List<List<double>> decodePolyline(String s) {
     out.add([lat / 1e5, lon / 1e5]);
   }
   return out;
+}
+
+class RideDto {
+  /// Without a travel time the ride is guessed from the distance.
+  static Ride fromJson(Map<String, dynamic> j, {required LatLon walkFrom, required LatLon walkTo}) {
+    final a = StopDto.fromJson(j['board'] as Map<String, dynamic>), b = StopDto.fromJson(j['alight'] as Map<String, dynamic>);
+    final t = j['travelTime'], no = routeNo(_s(j['name']));
+    return Ride(
+      routeId: _s(j['routeId']),
+      routeNo: no,
+      routeIds: [_s(j['routeId'])],
+      tags: [for (final t in j['tags'] as List? ?? const []) '$t'],
+      board: a,
+      alight: b,
+      walkStart: walkSecs(walkFrom.lat, walkFrom.lon, a.lat, a.lon),
+      walkEnd: walkSecs(b.lat, b.lon, walkTo.lat, walkTo.lon),
+      rideSecs: t is num && t > 0 ? t.round() : (distanceM(a.lat, a.lon, b.lat, b.lon) * 1.4 / busMetresPerMin * 60).round(),
+      fare: j['fare'] as num?,
+    );
+  }
+}
+
+class TripPlanDto {
+  static TripPlan? fromJson(Map<String, dynamic> j, Place from, Place to) {
+    DateTime? time(Object? v) => v is num ? DateTime.fromMillisecondsSinceEpoch(v.toInt()) : null;
+    final raw = [for (final l in j['legs'] as List? ?? const []) if (l is Map<String, dynamic> && l['mode'] != 'walk') l];
+    if (raw.isEmpty || raw.any((l) => l['board'] is! Map || l['alight'] is! Map)) return null;
+    var at = (lat: from.lat, lon: from.lon);
+    final legs = <PlanLeg>[];
+    for (final (i, l) in raw.indexed) {
+      final b = l['alight'] as Map, a = l['board'] as Map;
+      final next = i + 1 < raw.length ? raw[i + 1]['board'] as Map : null;
+      final end = next == null ? (lat: to.lat, lon: to.lon) : (lat: _d(next['lat']), lon: _d(next['lon']));
+      legs.add(l['mode'] == 'bus'
+          ? PlanBus(RideDto.fromJson(l, walkFrom: at, walkTo: end), dep: time(l['dep']), arr: time(l['arr']))
+          : PlanMetro(fromLat: _d(a['lat']), fromLon: _d(a['lon']), toLat: _d(b['lat']), toLon: _d(b['lon']),
+              rideSecs: l['travelTime'] is num ? (l['travelTime'] as num).round() : 0));
+      at = (lat: _d(b['lat']), lon: _d(b['lon']));
+    }
+    final left = j['remainingM'];
+    return TripPlan(
+        key: '${left == null ? 'P' : 'R'}:${_s(j['key'])}', legs: joinMetro(legs), fare: j['fare'] as num?, remainingM: left is num ? left.round() : null);
+  }
 }

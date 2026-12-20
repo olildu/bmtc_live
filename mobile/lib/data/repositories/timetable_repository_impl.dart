@@ -47,6 +47,16 @@ class TimetableRepositoryImpl implements TimetableRepository {
   }
 
   @override
+  Future<List<List<(int, int)>>> rideTimes(List<Ride> rides) async {
+    final j = await _get({
+      'ride': [for (final r in rides) '${r.routeNo}@${r.board.lat},${r.board.lon}>${r.alight.lat},${r.alight.lon}'].join(';'),
+    });
+    return [
+      for (final l in j['rides'] as List) [for (final t in l as List) ((t[0] as num).toInt(), (t[1] as num).toInt())],
+    ];
+  }
+
+  @override
   Future<List<NightBus>> night() async => [
         for (final r in _maps((await _get({'night': '1'}))['routes']))
           if (r['times'] case final List<dynamic> times when times.isNotEmpty)

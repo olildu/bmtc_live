@@ -8,16 +8,21 @@ import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/journey.dart';
 import '../../domain/entities/timetable.dart';
+import '../../domain/entities/trip.dart';
 import '../../domain/logic/journey_logic.dart';
 import '../../domain/logic/live_logic.dart';
 import '../../domain/logic/metro_logic.dart';
 import '../../domain/logic/plan_logic.dart';
+import '../../domain/logic/trip_logic.dart';
 import '../../domain/repositories/journey_repository.dart';
 import '../../domain/usecases/usecases.dart';
 import '../live_feed.dart';
 import '../saved_cubit.dart';
 
 const _here = 'My location';
+
+/// Live buses trickle in for a few seconds after a plan; until then a trip without one says nothing.
+const _settle = Duration(seconds: 6);
 
 @immutable
 class PlanState {
@@ -42,6 +47,11 @@ class PlanState {
     this.fromPos,
     this.segments = const {},
     this.when,
+    this.closer = const [],
+    this.includeTwoBus = false,
+    this.twoBusHidden = 0,
+    this.twoBusOnly = false,
+    this.settled = false,
   });
 
   /// Null means my location.
@@ -65,7 +75,7 @@ class PlanState {
   /// The ridden part of the selected route, as lat, lon points.
   final List<List<double>> segment;
 
-  /// Every way there: direct buses, the metro, and a bus to the metro. Sorted by [sort], without a bus to catch last.
+  /// Every way there: buses, the metro, and both in any order. Sorted by [sort], without a bus to catch last.
   final List<Journey> journeys;
 
   /// The selected one of [journeys]; the best until one is picked.
@@ -84,6 +94,19 @@ class PlanState {
   /// When to set off. Null is now.
   final DateTime? when;
 
+  /// Ways that stop short of [to], the closest first.
+  final List<Journey> closer;
+  final bool includeTwoBus;
+
+  /// Journeys left out because they take two or more buses.
+  final int twoBusHidden;
+
+  /// Two-bus journeys are in [journeys] although they are switched off, because nothing else can be caught.
+  final bool twoBusOnly;
+
+  /// Live buses have had time to report.
+  final bool settled;
+
   RideOption? get option => selected < options.length ? options[selected] : null;
 }
 
@@ -94,7 +117,8 @@ class PlanCubit extends Cubit<PlanState> {
       final saved = sl<SavedCubit>().state;
       _includeMetro = saved.includeMetro;
       _walkMax = saved.walkMaxMins;
-      emit(PlanState(includeMetro: _includeMetro, walkMaxMins: _walkMax));
+      _includeTwoBus = saved.includeTwoBus;
+      emit(PlanState(includeMetro: _includeMetro, walkMaxMins: _walkMax, includeTwoBus: _includeTwoBus));
     }
   }
 
@@ -107,13 +131,24 @@ class PlanCubit extends Cubit<PlanState> {
   List<Ride> _rides = const [];
   List<RideOption> _options = const [];
   List<StationRide> _stationRides = const [];
-  List<Journey> _journeys = const [];
+  List<TripPlan> _plans = const [];
+
+  /// The planner's answer for leaving at [_when] instead.
+  List<TripPlan>? _laterPlans;
+  DateTime? _laterFor;
+  List<Journey> _journeys = const [], _closer = const [];
+  int _twoBusHidden = 0;
+  bool _twoBusOnly = false, _includeTwoBus = false, _settled = false;
+  Timer? _settling;
   MetroNetwork? _net;
   Place? _start;
   DateTime? _when;
 
   /// Timetabled buses to the destination (under '') and to metro stations (under their IDs), for leaving later.
   final _schedules = <String, List<BetweenService>>{};
+
+  /// Published times of the trips' buses, by [rideKey], for the ones nobody has seen live yet.
+  final _rideTimes = <String, List<(int, int)>>{};
   bool _includeMetro = true;
   int _walkMax = 15;
 
@@ -195,6 +230,12 @@ class PlanCubit extends Cubit<PlanState> {
     _publish();
   }
 
+  void setIncludeTwoBus(bool on) {
+    _includeTwoBus = on;
+    _emit();
+    _publish();
+  }
+
   void setWalkMax(int mins) {
     _walkMax = mins;
     _emit();
@@ -205,12 +246,13 @@ class PlanCubit extends Cubit<PlanState> {
   void setWhen(DateTime? t) {
     _when = t;
     unawaited(_loadSchedules());
+    unawaited(_loadLater());
     _emit();
     _publish();
   }
 
   void selectJourney(String key) {
-    if (!_journeys.any((j) => j.key == key)) return;
+    if (!_journeys.any((j) => j.key == key) && !_closer.any((j) => j.key == key)) return;
     _picked = key;
     _emit();
     _loadSegment();
@@ -220,7 +262,13 @@ class PlanCubit extends Cubit<PlanState> {
     final seq = ++_planSeq, to = _to;
     _rides = const [];
     _stationRides = const [];
-    _journeys = const [];
+    _plans = const [];
+    _laterPlans = null;
+    _laterFor = null;
+    _journeys = _closer = const [];
+    _twoBusHidden = 0;
+    _twoBusOnly = _settled = false;
+    _settling?.cancel();
     _start = null;
     _schedules.clear();
     _options = const [];
@@ -242,13 +290,21 @@ class PlanCubit extends Cubit<PlanState> {
       _start = from;
       _emit();
       unawaited(_loadMetro());
-      final rides = await sl<FindDirectRides>()(from, to);
+      unawaited(_loadDirect());
+      final found = await sl<FindTrips>()(from, to);
       if (isClosed || seq != _planSeq) return;
-      _rides = rides;
+      _rides = _merge(found.rides, _rides);
+      _plans = found.plans;
       _planned = true;
       _loading = false;
+      _settling = Timer(_settle, () {
+        _settled = true;
+        _publish();
+      });
       _syncFeed();
       unawaited(_loadSchedules());
+      unawaited(_loadLater());
+      unawaited(_loadRideTimes(found.plans));
       _publish();
     } catch (e) {
       if (isClosed || seq != _planSeq) return;
@@ -257,6 +313,46 @@ class PlanCubit extends Cubit<PlanState> {
       _syncFeed();
       _emit();
       _publish();
+    }
+  }
+
+  static List<Ride> _merge(List<Ride> first, List<Ride> more) {
+    final seen = {for (final r in first) r.routeNo};
+    return [...first, for (final r in more) if (seen.add(r.routeNo)) r];
+  }
+
+  /// Buses the planner missed join the list when they come. Without them the plan still stands.
+  Future<void> _loadDirect() async {
+    final seq = _planSeq, from = _start, to = _to;
+    if (from == null || to == null) return;
+    try {
+      final rides = await sl<FindDirectRides>()(from, to);
+      if (isClosed || seq != _planSeq || rides.isEmpty) return;
+      _rides = _merge(_rides, rides);
+      _syncFeed();
+      _publish();
+    } catch (_) {}
+  }
+
+  /// Trips of several rides for leaving later, with the planner's own times for then.
+  Future<void> _loadLater() async {
+    final seq = _planSeq, from = _start, to = _to, when = _when;
+    if (when == null) {
+      _laterPlans = null;
+      _laterFor = null;
+      _syncFeed();
+      return;
+    }
+    if (!_planned || from == null || to == null || _laterFor == when) return;
+    _laterFor = when;
+    try {
+      final found = await sl<FindTrips>()(from, to, at: when);
+      if (isClosed || seq != _planSeq || _laterFor != when) return;
+      _laterPlans = found.plans;
+      _syncFeed();
+      _publish();
+    } catch (_) {
+      if (_laterFor == when) _laterFor = null;
     }
   }
 
@@ -279,6 +375,21 @@ class PlanCubit extends Cubit<PlanState> {
     } catch (_) {
       if (!old()) _stationSeq = -1;
     }
+  }
+
+  /// Without them an unseen bus gets a guessed wait.
+  Future<void> _loadRideTimes(List<TripPlan> plans) async {
+    final rides = {for (final p in plans) for (final r in p.rides) rideKey(r): r}..removeWhere((k, _) => _rideTimes.containsKey(k));
+    if (rides.isEmpty) return;
+    final some = rides.entries.take(40).toList();
+    try {
+      final found = await sl<FindRideTimes>()([for (final e in some) e.value]);
+      if (isClosed) return;
+      for (final (i, l) in found.indexed) {
+        if (i < some.length) _rideTimes[some[i].key] = l;
+      }
+      _publish();
+    } catch (_) {}
   }
 
   /// One request at a time: each takes the server seconds. Ones that fail are asked for again at the next change.
@@ -308,7 +419,7 @@ class PlanCubit extends Cubit<PlanState> {
   }
 
   void _syncFeed() {
-    final rides = [..._rides, if (_includeMetro) for (final r in _stationRides) r.ride];
+    final rides = [..._rides, if (_includeMetro) for (final r in _stationRides) r.ride, for (final p in _laterPlans ?? _plans) ...p.rides];
     _feed.sync(routes: {for (final r in rides) ...r.routeIds}, etas: {
       for (final r in rides)
         for (final id in r.routeIds) ...{(r.board.id, id), (r.alight.id, id)},
@@ -341,7 +452,7 @@ class PlanCubit extends Cubit<PlanState> {
     return i < 0 ? 0 : i;
   }
 
-  Journey? get _journey => _journeys.where((j) => j.key == _picked).firstOrNull ?? _journeys.firstOrNull;
+  Journey? get _journey => [..._journeys, ..._closer].where((j) => j.key == _picked).firstOrNull ?? _journeys.firstOrNull;
 
   DateTime? _later(DateTime now) => _when?.isAfter(now) ?? false ? _when : null;
 
@@ -362,7 +473,22 @@ class PlanCubit extends Cubit<PlanState> {
     }
 
     _options = sortOptions([for (final r in _rides) score(r, '')], _sort);
-    _journeys = buildJourneys(
+    final scored = [
+      for (final p in _laterPlans ?? _plans)
+        ?scorePlan(
+          p,
+          from: from,
+          to: to,
+          net: _includeMetro ? _net : null,
+          arrivals: (r) => liveArrivals(_feed.etasAt(r.board.id, r.routeIds), buses, t),
+          drops: (r) => _feed.etasAt(r.alight.id, r.routeIds).map((k, v) => MapEntry(k, v.eta)),
+          timetable: (r) => _rideTimes[rideKey(r)] ?? const [],
+          now: t,
+          start: when,
+        ),
+    ];
+    _closer = [for (final j in scored) if (j.remainingM != null && j.arriveAt != null) j];
+    final all = buildJourneys(
       rides: _options,
       stationRides: [
         if (_includeMetro) for (final r in _stationRides) (option: score(r.ride, r.stationId), stationId: r.stationId),
@@ -375,15 +501,27 @@ class PlanCubit extends Cubit<PlanState> {
       now: t,
       start: start,
       keep: _picked,
+      trips: [for (final j in scored) if (j.remainingM == null) j],
     );
+    final two = all.where((j) => j.kind == TripKind.transfer);
+    _twoBusOnly = !_includeTwoBus && _settled && two.any((j) => j.arriveAt != null) && !all.any((j) => j.kind != TripKind.transfer && j.arriveAt != null);
+    final hide = !_includeTwoBus && !_twoBusOnly;
+    _twoBusHidden = hide ? two.length : 0;
+    _journeys = hide ? [for (final j in all) if (j.kind != TripKind.transfer || j.key == _picked) j] : all;
     _emit();
     _loadSegment();
   }
 
+  /// The roads of the journey on the map, one ride after another.
   Future<void> _loadSegment() async {
     final j = _journey;
-    final r = j == null ? (_options.isEmpty ? null : _options[_selected].ride) : j.bus?.ride;
-    if (r == null) return;
+    final rides = j == null
+        ? [if (_options.isNotEmpty) _options[_selected].ride]
+        : [for (final g in j.segs) if (g is BusSeg) g.option.ride];
+    await Future.wait(rides.map(_loadRoad));
+  }
+
+  Future<void> _loadRoad(Ride r) async {
     final key = rideKey(r);
     final retryAt = _segmentRetryAt[key];
     if (_segments.containsKey(key) || (retryAt != null && now().isBefore(retryAt))) return;
@@ -423,14 +561,19 @@ class PlanCubit extends Cubit<PlanState> {
       fromPos: start == null ? null : (lat: start.lat, lon: start.lon),
       segments: Map.of(_segments),
       when: _later(now()),
+      closer: _closer,
+      includeTwoBus: _includeTwoBus,
+      twoBusHidden: _twoBusHidden,
+      twoBusOnly: _twoBusOnly,
+      settled: _settled || _later(now()) != null,
     ));
   }
 
   /// Follows the bus of [option], by default the selected journey's. Returns an error to show, or null.
   Future<String?> track({RideOption? option, int alertMins = 5}) async {
-    final o = option ?? state.journey?.bus;
+    final o = option ?? state.journey?.trackable ?? state.journey?.bus;
     if (o == null) return 'Pick a bus first';
-    if (o.scheduled) return 'This bus is from the timetable, so it can\'t be tracked yet';
+    if (o.scheduled && o.seen == null) return 'This bus is from the timetable, so it can\'t be tracked yet';
     final r = o.ride;
     var headsign = r.alight.name;
     try {
@@ -442,7 +585,7 @@ class PlanCubit extends Cubit<PlanState> {
         headsign: headsign,
         routeIds: r.routeIds,
         boardStop: r.board,
-        vehicleKey: o.bus?.vehicleKey,
+        vehicleKey: o.seen?.vehicleKey,
         serviceTag: r.tags.isEmpty ? serviceTagFromName(r.routeNo) : serviceTagFromTags(r.tags),
         alertMins: alertMins,
       ));
@@ -455,6 +598,7 @@ class PlanCubit extends Cubit<PlanState> {
   @override
   Future<void> close() {
     _debounce?.cancel();
+    _settling?.cancel();
     _feed.close();
     return super.close();
   }

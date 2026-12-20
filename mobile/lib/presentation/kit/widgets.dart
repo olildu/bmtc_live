@@ -103,7 +103,7 @@ class EtaText extends StatelessWidget {
     if (s < 45) return Text('Now', style: T.num(size, color));
     final h = minsOf(s) >= 100;
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-      Roll(h ? '${(s / 3600).round()}' : '${minsOf(s)}', style: T.num(size, color)),
+      Roll(h ? '${minsOf(s) ~/ 60}:${'${minsOf(s) % 60}'.padLeft(2, '0')}' : '${minsOf(s)}', style: T.num(size, color)),
       if (unit)
         Text(h ? ' h' : ' min', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.muted, height: 1)),
     ]);
@@ -439,10 +439,30 @@ void toast(BuildContext context, String text) {
   Future.delayed(const Duration(milliseconds: 2600), e.remove);
 }
 
+class LocateButton extends StatelessWidget {
+  const LocateButton({super.key, required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Tap(
+        label: 'My location',
+        onTap: onTap,
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: const BoxDecoration(
+              color: AppColors.panel, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x77000000), blurRadius: 12, offset: Offset(0, 4))]),
+          child: const Center(child: AppIcon('loc')),
+        ),
+      );
+}
+
 /// A screen over the map: floating controls on top and a sheet with three stops.
 class MapView extends StatelessWidget {
-  const MapView({super.key, required this.scene, required this.top, required this.header, required this.children, this.cta, this.onRefresh});
+  const MapView({super.key, required this.scene, required this.top, required this.header, required this.children, this.cta, this.onRefresh, this.locate = true});
   final MapScene scene;
+
+  /// Whether to float the location button under [top]; Nearby has its own.
+  final bool locate;
   final Widget top;
   final Widget header;
   final List<Widget> children;
@@ -460,7 +480,12 @@ class MapView extends StatelessWidget {
       child: Column(children: [
         Expanded(
           child: Stack(children: [
-            Positioned(top: pad.top - 1, left: 14, right: 14, child: Enter(from: const Offset(0, -16), child: top)),
+            Positioned(top: pad.top - 1, left: 14, right: 14, child: Enter(
+                    from: const Offset(0, -16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      top,
+                      if (locate) ...[const SizedBox(height: 10), LocateButton(onTap: () => sl<Nav>().map.locate?.call())],
+                    ]))),
             Enter(from: const Offset(0, 70), ms: 460, child: DraggableScrollableSheet(
               initialChildSize: midSize,
               minChildSize: minSize,
