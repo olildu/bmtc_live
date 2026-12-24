@@ -1,4 +1,3 @@
-import 'package:bmtc_live/data/datasources/chalo_socket.dart';
 import 'package:bmtc_live/data/datasources/location_device.dart';
 import 'package:bmtc_live/data/datasources/notifications_local.dart';
 import 'package:bmtc_live/data/repositories/tracking_repository_impl.dart';
@@ -38,7 +37,7 @@ void main() {
         RouteInfo(id: 'r', name: '1', from: '', to: '', tags: const [], shape: const [], stops: [for (final s in 'abc'.split('')) stop(s)]);
     return TrackingRepositoryImpl(
         live: live, routes: routes, activities: activities = FakeActivities(), notifications: notes = _Notes(),
-        location: _Device(), socket: ChaloSocket(), now: t.binding.clock.now);
+        location: _Device(), now: t.binding.clock.now);
   }
 
   TrackRequest request({String? vehicle}) => TrackRequest(

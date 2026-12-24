@@ -179,8 +179,9 @@ class _LiveMapState extends State<LiveMap> {
       await _map?.setGeoJsonSource(source, data);
     } on PlatformException catch (e) {
       debugPrint('map $source: ${e.message}');
+    } finally {
+      _busy[source] = false;
     }
-    _busy[source] = false;
     final next = _queued.remove(source);
     if (next != null && mounted) unawaited(_set(source, next));
   }

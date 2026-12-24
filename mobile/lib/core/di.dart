@@ -52,7 +52,6 @@ Future<void> initDi() async {
           activities: sl(),
           notifications: sl(),
           location: sl(),
-          socket: sl(),
         ))
     ..registerFactory(() => SearchRoutes(sl()))
     ..registerFactory(() => GetRoute(sl()))

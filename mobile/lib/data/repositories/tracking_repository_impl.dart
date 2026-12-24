@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/entities/entities.dart';
@@ -10,7 +9,6 @@ import '../../domain/repositories/live_activity_gateway.dart';
 import '../../domain/repositories/live_repository.dart';
 import '../../domain/repositories/route_repository.dart';
 import '../../domain/repositories/tracking_repository.dart';
-import '../datasources/chalo_socket.dart';
 import '../datasources/location_device.dart';
 import '../datasources/notifications_local.dart';
 import 'tracking_logic.dart';
@@ -28,12 +26,10 @@ class TrackingRepositoryImpl implements TrackingRepository {
   final LiveActivityGateway activities;
   final NotificationsLocal notifications;
   final LocationDevice location;
-  final ChaloSocket socket;
   final DateTime Function() now;
 
   final _sessions = <String, _Session>{};
   final _out = StreamController<List<TrackedBus>>.broadcast();
-  AppLifecycleListener? _lifecycle;
   bool _permsAsked = false;
 
   TrackingRepositoryImpl({
@@ -42,7 +38,6 @@ class TrackingRepositoryImpl implements TrackingRepository {
     required this.activities,
     required this.notifications,
     required this.location,
-    required this.socket,
     this.now = DateTime.now,
   });
 
@@ -63,7 +58,6 @@ class TrackingRepositoryImpl implements TrackingRepository {
   Future<TrackedBus> track(TrackRequest r) => _start(r, id: now().microsecondsSinceEpoch.toString());
 
   Future<TrackedBus> _start(TrackRequest r, {required String id, DateTime? startedAt}) async {
-    _lifecycle ??= AppLifecycleListener(onResume: socket.kick);
     if (!_permsAsked) {
       _permsAsked = true;
       await notifications.requestPermission();

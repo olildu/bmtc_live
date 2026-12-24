@@ -11,13 +11,25 @@ class ChaloSocket {
       '?city=bengaluru&userId=bmtc-web&language=en&EIO=3&transport=websocket');
 
   final Uri _uri;
-  ChaloSocket({Uri? uri}) : _uri = uri ?? _chalo;
+  ChaloSocket({Uri? uri, this.linger = const Duration(seconds: 30), this.pongWithin = const Duration(seconds: 8)}) : _uri = uri ?? _chalo;
+
+  /// How long a ref nobody listens to stays subscribed, so that closing a screen and opening it again loses nothing.
+  final Duration linger;
+
+  /// A connection that stays silent this long after a ping is dead, even if iOS never said so.
+  final Duration pongWithin;
 
   final _events = StreamController<ChaloEvent>.broadcast();
+
+  /// Listeners of each subscribed ref. A lingering one has 0.
   final _refs = <String, int>{};
+  final _lingering = <String, Timer>{};
+
+  /// Refs unsubscribed on this connection. Chalo never sends anything for them again until there is a new one.
+  final _spent = <String>{};
   final _last = <String, Map<String, Map<String, dynamic>>>{};
   WebSocket? _ws;
-  Timer? _ping, _retry;
+  Timer? _ping, _pong, _retry;
   bool _connecting = false, _open = false;
   int _backoff = 1;
 
@@ -27,9 +39,10 @@ class ChaloSocket {
   Map<String, Map<String, dynamic>> snapshot(String ref) => Map.of(_last[ref] ?? const {});
 
   void subscribe(String ref) {
-    final n = (_refs[ref] ?? 0) + 1;
-    _refs[ref] = n;
-    if (n == 1) _emit('subscribe', ref);
+    final n = _refs[ref];
+    _refs[ref] = (n ?? 0) + 1;
+    _lingering.remove(ref)?.cancel();
+    if (n == null) _spent.contains(ref) ? _renew() : _emit('subscribe', ref);
     _ensure();
   }
 
@@ -39,9 +52,26 @@ class ChaloSocket {
       _refs[ref] = n;
       return;
     }
-    if (_refs.remove(ref) != null) _emit('unsubscribe', ref);
+    if (!_refs.containsKey(ref)) return;
+    _refs[ref] = 0;
+    if (_refs.values.every((n) => n == 0)) return _close();
+    _lingering[ref] = Timer(linger, () {
+      _forget(ref);
+      _emit('unsubscribe', ref);
+      if (_open) _spent.add(ref);
+    });
+  }
+
+  void _forget(String ref) {
+    _lingering.remove(ref)?.cancel();
+    _refs.remove(ref);
     _last.remove(ref);
-    if (_refs.isEmpty) _close();
+  }
+
+  /// Leaves the connection for a new one, which gets a snapshot of every ref that is still wanted.
+  void _renew() {
+    _lingering.keys.toList().forEach(_forget);
+    _drop();
   }
 
   // Before the namespace is open nothing is sent: `40` subscribes every ref that is wanted by then.
@@ -62,6 +92,7 @@ class ChaloSocket {
       }
       _ws = ws;
       _open = false;
+      _spent.clear();
       _backoff = 1;
       ws.listen((f) {
         if (identical(_ws, ws)) _onFrame(f);
@@ -74,13 +105,15 @@ class ChaloSocket {
   }
 
   void _onFrame(dynamic frame) {
+    _pong?.cancel();
+    _pong = null;
     if (frame is! String || frame.isEmpty) return;
     switch (frame[0]) {
       case '0':
         final open = jsonDecode(frame.substring(1)) as Map<String, dynamic>;
         final interval = (open['pingInterval'] as num?)?.toInt() ?? 25000;
         _ping?.cancel();
-        _ping = Timer.periodic(Duration(milliseconds: interval), (_) => _ws?.add('2'));
+        _ping = Timer.periodic(Duration(milliseconds: interval), (_) => _probe());
       case '4':
         if (frame.startsWith('40')) {
           _open = true;
@@ -135,9 +168,7 @@ class ChaloSocket {
   void _onDrop(WebSocket ws) {
     // A socket closed earlier reports it late; by then a new one may be in use.
     if (!identical(_ws, ws)) return;
-    _ping?.cancel();
-    _ws = null;
-    _open = false;
+    _drop();
     if (_refs.isNotEmpty) _scheduleRetry();
   }
 
@@ -148,19 +179,33 @@ class ChaloSocket {
   }
 
   void _close() {
-    _ping?.cancel();
+    _refs.keys.toList().forEach(_forget);
     _retry?.cancel();
+    _drop();
+  }
+
+  void _drop() {
+    _ping?.cancel();
+    _pong?.cancel();
+    _pong = null;
     final ws = _ws;
     _ws = null;
     _open = false;
     ws?.close();
   }
 
-  /// iOS may drop the socket while suspended; reconnect immediately on resume.
-  void kick() {
-    if (_ws == null) {
-      _backoff = 1;
+  void _probe() {
+    _ws?.add('2');
+    _pong ??= Timer(pongWithin, () {
+      _drop();
       _ensure();
-    }
+    });
+  }
+
+  /// iOS may drop the socket while suspended, without always saying so; reconnect immediately on resume.
+  void kick() {
+    if (_ws != null) return _probe();
+    _backoff = 1;
+    _ensure();
   }
 }

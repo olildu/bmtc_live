@@ -35,6 +35,9 @@ class _RouteViewState extends State<RouteView> {
 
   /// Keeps the button in place while its bus drives through, though the bus is already tracked by then.
   bool _riding = false;
+
+  /// The stop whose coming buses the map has framed. Arrivals load after the buses, and only then can they be framed.
+  String? _framed;
   final _opened = DateTime.now();
 
   @override
@@ -141,21 +144,26 @@ class _RouteViewState extends State<RouteView> {
             : lost
             ? 'This bus is out of contact'
             : stop == null
-                ? '${s.buses.length} live ${s.buses.length == 1 ? 'bus' : 'buses'} on this route'
+                ? '${s.buses.length - silent} live ${s.buses.length - silent == 1 ? 'bus' : 'buses'} on this route'
                 : arr.isEmpty
                     ? 'No live bus to ${stop.name}'
                     : '${arr.length} ${arr.length == 1 ? 'bus' : 'buses'} coming to ${stop.name}';
+    final coming = [for (final a in arr.take(2)) if (a.bus case final b?) (lat: b.lat, lon: b.lon)];
+    if (stop != null && coming.isNotEmpty) _framed = stop.id;
     final age = f == null ? 0 : DateTime.now().difference(f.bus.ts).inSeconds;
 
     return MapView(
       scene: MapScene(
-        key: 'route${r.id}${stop?.id}${s.followKey}${f == null && s.buses.isEmpty}',
+        key: 'route${r.id}${stop?.id}${s.followKey}${f == null && s.buses.isEmpty}${_framed == stop?.id}',
         fit: [
-          if (stop != null) (lat: stop.lat, lon: stop.lon) else for (final p in r.stops) (lat: p.lat, lon: p.lon),
+          if (stop != null) (lat: stop.lat, lon: stop.lon),
           if (f != null)
             (lat: f.bus.lat, lon: f.bus.lon)
-          else
-            for (final a in arr.take(2)) if (a.bus != null) (lat: a.bus!.lat, lon: a.bus!.lon),
+          else if (coming.isNotEmpty)
+            ...coming
+          // Without a bus on its way to the stop, the whole route, so that its other buses are in view.
+          else if (stop == null || s.buses.isNotEmpty)
+            for (final p in r.stops) (lat: p.lat, lon: p.lon),
         ],
         lines: [
           SceneLine(shape, color, opacity: f == null ? .75 : .3),

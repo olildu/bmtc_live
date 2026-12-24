@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/di.dart';
 import 'core/theme.dart';
+import 'data/datasources/chalo_socket.dart';
 import 'domain/entities/saved.dart';
 import 'domain/usecases/usecases.dart';
 import 'presentation/nearby/nearby_cubit.dart';
@@ -18,6 +19,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await initDi();
+  // Lives as long as the app.
+  AppLifecycleListener(onResume: sl<ChaloSocket>().kick);
   sl.registerLazySingleton(Nav.new);
   await sl<RestoreTracking>()();
   if (sl<WatchTrackedBuses>().current.isNotEmpty) sl<Nav>().go(AppTab.tracking);
