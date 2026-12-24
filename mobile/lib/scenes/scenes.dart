@@ -7,6 +7,7 @@ import '../presentation/nearby/nearby_page.dart';
 import '../presentation/onboarding/onboarding_page.dart';
 import '../presentation/settings/settings_page.dart';
 import '../presentation/timetable/timetable_pages.dart';
+import '../presentation/track_route/route_search_page.dart';
 import '../presentation/tracking/tracking_page.dart';
 import 'fakes.dart';
 import 'scene_kit.dart';
@@ -48,7 +49,39 @@ TrackedBus _tracked(String id, String no, BusStatus status, {int? mins, int? sto
   );
 }
 
+/// KIA-4 runs both ways, 2 buses are coming to your stop on the way to HAL. G-2 only runs the other way.
+SceneData _savedRoutes() {
+  final now = DateTime.now();
+  RouteInfo r(String id, String no, String from, String to, {bool near = false}) => RouteInfo(
+      id: id, name: no, from: from, to: to, tags: const [], shape: const [], stops: [
+        const Stop(id: 'far', name: 'Far', lat: 13.2, lon: 77.7),
+        if (near) _stop,
+        const Stop(id: 'end', name: 'End', lat: 12.5, lon: 77.2),
+      ]);
+  LiveBus bus(String key, String route) =>
+      LiveBus(key: key, routeId: route, vNo: 'KA01F$key', lat: 13.1, lon: 77.7, bearing: 0, halted: false, nextStopId: 'far', ts: now);
+  return SceneData(
+    saved: const Saved(onboarded: true, routes: {'KIA-4', 'G-2'}, routeTo: {'KIA-4': 'HAL Main Gate'}),
+    routes: [
+      r('k1', 'KIA-4', 'HAL Main Gate', 'Kempegowda International Airport'),
+      r('k2', 'KIA-4', 'Kempegowda International Airport', 'HAL Main Gate', near: true),
+      r('g1', 'G-2', 'Brigade Road', 'Kempapura'),
+      r('g2', 'G-2', 'Kempapura', 'Brigade Road'),
+    ],
+    buses: {'k2': {'1': bus('1', 'k2'), '2': bus('2', 'k2')}, 'g2': {'3': bus('3', 'g2')}},
+    etas: {('s1', 'k2'): {'1': EtaReading(_mins(9).inSeconds, now), '2': EtaReading(_mins(49).inSeconds, now)}},
+  );
+}
+
 final scenes = <Scene>[
+  Scene('routes_saved',
+      setUp: () => useScene(_savedRoutes()),
+      build: (_) => const Scaffold(body: RoutesPage()),
+      expect: '1 live the other way',
+      steps: const [
+        Do('Show KIA-4 to Kempegowda International Airport', see: 'Kempegowda International Airport', gone: 'At Indiranagar'),
+        Do('Show KIA-4 to HAL Main Gate', see: 'At Indiranagar', gone: 'Kempegowda International Airport'),
+      ]),
   Scene('onboarding', setUp: () => useScene(const SceneData(saved: Saved())), build: (_) => OnboardingPage(onDone: () {}), expect: 'See your bus move', steps: const [Do('Continue', see: 'Find buses near you')]),
   Scene('nearby_buses', setUp: () => useScene(_nearby(20)), build: (_) => const Scaffold(body: NearbyPage()), expect: 'Terminal 1', motion: SceneMotion.scroll, note: 'The page without the map behind it'),
   Scene('nearby_no_location', setUp: () => useScene(const SceneData(here: null)), build: (_) => const Scaffold(body: NearbyPage()), expect: 'Location is off'),

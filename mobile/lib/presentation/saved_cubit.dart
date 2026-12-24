@@ -16,8 +16,12 @@ class SavedCubit extends Cubit<Saved> {
     unawaited(sl<StoreSaved>()(s));
   }
 
-  void toggleRoute(String no) =>
-      _set(state.copyWith(routes: state.routes.contains(no) ? ({...state.routes}..remove(no)) : {...state.routes, no}));
+  /// Saves or removes a route number. [to] is where the direction it was saved from is headed.
+  void toggleRoute(String no, {String? to}) => state.routes.contains(no)
+      ? _set(state.copyWith(routes: {...state.routes}..remove(no), routeTo: {...state.routeTo}..remove(no)))
+      : _set(state.copyWith(routes: {...state.routes, no}, routeTo: {...state.routeTo, no: ?to}));
+
+  void setRouteTo(String no, String to) => _set(state.copyWith(routeTo: {...state.routeTo, no: to}));
 
   void setHome(Place? p) => _set(state.copyWith(home: () => p));
   void setWork(Place? p) => _set(state.copyWith(work: () => p));

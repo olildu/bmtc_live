@@ -26,6 +26,7 @@ class SceneData {
     this.etas = const {},
     this.tracked = const [],
     this.night = const [],
+    this.routes = const [],
   });
 
   final Saved saved;
@@ -39,6 +40,9 @@ class SceneData {
   final Map<(String, String), Map<String, EtaReading>> etas;
   final List<TrackedBus> tracked;
   final List<NightBus> night;
+
+  /// What a search finds and a route page opens.
+  final List<RouteInfo> routes;
 }
 
 /// Empties get_it and registers fakes over [d]. A use case no fake covers throws, which names what to add.
@@ -70,10 +74,11 @@ class _Routes implements RouteRepository {
   @override
   Future<List<NearbyRoute>> nearby(double lat, double lon) async => d.near;
   @override
-  Future<RouteInfo> route(String id) async =>
+  Future<RouteInfo> route(String id) async => d.routes.where((r) => r.id == id).firstOrNull ??
       RouteInfo(id: id, name: id, from: '', to: '', tags: const [], shape: const [], stops: const []);
   @override
-  Future<List<RouteSummary>> search(String q) async => const [];
+  Future<List<RouteSummary>> search(String q) async =>
+      [for (final r in d.routes) if (r.name.startsWith(q)) RouteSummary(id: r.id, name: r.name, from: r.from, to: r.to)];
   @override
   Future<List<String>> group(String routeNo, List<(String, String)> pairs) async => const [];
 }

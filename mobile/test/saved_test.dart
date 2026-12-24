@@ -21,9 +21,10 @@ void main() {
     final c = SavedCubit(await repo.load());
     expect((c.state.alertMins, c.state.walkMaxMins, c.state.includeMetro, c.state.onboarded), (5, 15, true, false));
     c
+      ..toggleRoute('500-D', to: 'Hebbal')
+      ..toggleRoute('G-2', to: 'Brigade Road')
       ..toggleRoute('500-D')
-      ..toggleRoute('G-2')
-      ..toggleRoute('500-D')
+      ..setRouteTo('G-2', 'Kempapura')
       ..setHome(p(1))
       ..setWork(p(2))
       ..setWork(null)
@@ -40,10 +41,18 @@ void main() {
     final s = await repo.load();
     expect(s.includeTwoBus, isTrue);
     expect(s.routes, {'G-2'});
+    expect(s.routeTo, {'G-2': 'Kempapura'}, reason: 'a removed route is forgotten');
     expect((s.home?.name, s.home?.detail, s.home?.lat, s.work), ('P1', 'd', 1.5, null));
     expect((s.alertMins, s.walkMaxMins, s.includeMetro, s.onboarded), (10, 25, false, true));
     expect([for (final r in s.recents) r.name], ['P5', 'P9', 'P8', 'P7', 'P6', 'P4', 'P3', 'P2']);
     expect(s.recents.length, maxRecents);
+  });
+
+  test('routes saved before directions were kept still load', () async {
+    SharedPreferences.setMockInitialValues({'saved': '{"routes":["KIA-4"]}'});
+    final s = await repo.load();
+    expect(s.routes, {'KIA-4'});
+    expect(s.routeTo, isEmpty);
   });
 
   test('unreadable data starts blank', () async {

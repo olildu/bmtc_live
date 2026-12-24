@@ -88,7 +88,7 @@ class _RouteViewState extends State<RouteView> {
                       width: 38,
                       filled: on,
                       color: on ? const Color(0xFFF0C93A) : AppColors.text, onTap: () {
-                    sl<SavedCubit>().toggleRoute(no);
+                    sl<SavedCubit>().toggleRoute(no, to: r.to);
                     toast(context, on ? '$no removed' : '$no saved');
                   });
                 },

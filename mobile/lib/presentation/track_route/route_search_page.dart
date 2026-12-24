@@ -66,7 +66,10 @@ class RoutesPage extends StatelessWidget {
                       decoration: BoxDecoration(color: AppColors.panel2, borderRadius: BorderRadius.circular(14)),
                       child: const Row(spacing: 10, children: [
                         AppIcon('find', size: 18, color: AppColors.soft),
-                        Text('Route number, like 500-D', style: TextStyle(fontSize: 17, color: AppColors.muted)),
+                        Expanded(
+                          child: Text('Route number, like 500-D',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, color: AppColors.muted)),
+                        ),
                       ]),
                     ),
                   ),
@@ -98,7 +101,7 @@ class RoutesPage extends StatelessWidget {
       );
 }
 
-/// Both directions of a saved route number.
+/// A saved route number, one direction at a time. The other one is a tap away, and is remembered.
 class _SavedRoute extends StatefulWidget {
   const _SavedRoute(this.no, {super.key});
   final String no;
@@ -107,56 +110,83 @@ class _SavedRoute extends StatefulWidget {
 }
 
 class _SavedRouteState extends State<_SavedRoute> {
-  late final Future<List<RouteSummary>> _f = sl<SearchRoutes>()(widget.no).then((l) => l.where((r) => r.name == widget.no).take(2).toList());
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-        future: _f,
-        builder: (context, s) => Column(children: [
-          if (!s.hasData || s.data!.isEmpty)
-            AppRow(leading: RouteTag.bus(widget.no), title: s.connectionState == ConnectionState.done ? 'Could not load' : 'Loading')
-          else
-            for (final r in s.data!) _LiveResult(r, onTap: () => sl<Nav>().push(RouteRef(r.id, no: widget.no, to: r.to))),
-        ]),
-      );
-}
+  /// Both directions are live, so the row can say that the buses run the other way.
+  List<(RouteSummary, RouteCubit)>? _ways;
+  bool _failed = false;
 
-/// A saved route with how many buses are running on it now.
-class _LiveResult extends StatefulWidget {
-  const _LiveResult(this.r, {required this.onTap});
-  final RouteSummary r;
-  final VoidCallback onTap;
   @override
-  State<_LiveResult> createState() => _LiveResultState();
-}
+  void initState() {
+    super.initState();
+    _load();
+  }
 
-class _LiveResultState extends State<_LiveResult> {
-  late final _c = RouteCubit(widget.r.id)..load();
+  Future<void> _load() async {
+    try {
+      final all = await sl<SearchRoutes>()(widget.no);
+      if (!mounted) return;
+      setState(() => _ways = [for (final r in all.where((r) => r.name == widget.no).take(2)) (r, RouteCubit(r.id)..load())]);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
 
   @override
   void dispose() {
-    _c.close();
+    for (final (_, c) in _ways ?? const <(RouteSummary, RouteCubit)>[]) {
+      c.close();
+    }
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<RouteCubit, RouteState>(
-        bloc: _c,
-        builder: (context, s) {
-          final n = s.buses.where((b) => !b.stale).length;
-          return AppRow(
-            leading: RouteTag.bus(routeNo(widget.r.name)),
-            title: widget.r.to,
-            sub: 'From ${widget.r.from}',
-            trailing: s.loading
-                ? null
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (n > 0) const LiveDot(),
-                    Text(n > 0 ? '$n live' : 'No bus', style: T.meta),
-                  ]),
-            onTap: widget.onTap,
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final ways = _ways;
+    if (ways == null || ways.isEmpty) {
+      return AppRow(leading: RouteTag.bus(widget.no), title: _failed || ways != null ? 'Could not load' : 'Loading');
+    }
+    final to = context.select((SavedCubit c) => c.state.routeTo[widget.no]);
+    final i = ways.length > 1 && ways[1].$1.to == to ? 1 : 0;
+    final (r, cubit) = ways[i];
+    final other = ways.length > 1 ? ways[1 - i] : null;
+    return BlocBuilder<RouteCubit, RouteState>(
+      bloc: cubit,
+      builder: (context, s) => other == null
+          ? _row(r, s)
+          : BlocBuilder<RouteCubit, RouteState>(bloc: other.$2, builder: (context, o) => _row(r, s, other: other.$1, otherWay: o)),
+    );
+  }
+
+  Widget _row(RouteSummary r, RouteState s, {RouteSummary? other, RouteState? otherWay}) {
+    int live(RouteState? s) => s?.buses.where((b) => !b.stale).length ?? 0;
+    final n = live(s), back = live(otherWay), next = s.arrivals.firstOrNull, then = s.arrivals.elementAtOrNull(1);
+    return AppRow(
+      leading: RouteTag.bus(widget.no),
+      title: r.to,
+      titleLines: 2,
+      sub: next != null
+          ? 'At ${s.yourStop!.name}'
+          : !s.loading && n == 0 && back > 0
+              ? '$back live the other way'
+              : 'From ${r.from}',
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (next != null)
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            EtaText(next.eta, color: AppColors.live),
+            if (then != null) Text('then ${minsOf(then.eta)}', style: T.meta),
+          ])
+        else if (!s.loading) ...[
+          if (n > 0) const LiveDot(),
+          Text(n > 0 ? '$n live' : 'No bus', style: T.meta),
+        ],
+        if (other != null) ...[
+          const SizedBox(width: 6),
+          IconTap('swap', spin: true, label: 'Show ${widget.no} to ${other.to}', width: 40, color: AppColors.soft,
+              onTap: () => context.read<SavedCubit>().setRouteTo(widget.no, other.to)),
+        ],
+      ]),
+      onTap: () => sl<Nav>().push(RouteRef(r.id, no: widget.no, to: r.to)),
+    );
+  }
 }
 
 class RouteSearchPage extends StatelessWidget {

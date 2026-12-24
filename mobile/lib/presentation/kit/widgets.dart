@@ -308,9 +308,10 @@ class _IconTapState extends State<IconTap> {
 
 /// A list row: leading, two lines, trailing, with a hairline above.
 class AppRow extends StatelessWidget {
-  const AppRow({super.key, required this.leading, required this.title, this.sub, this.subColor, this.trailing, this.onTap, this.first = false});
+  const AppRow({super.key, required this.leading, required this.title, this.sub, this.subColor, this.trailing, this.onTap, this.first = false, this.titleLines = 1});
   final Widget leading;
   final String title;
+  final int titleLines;
   final String? sub;
   final Color? subColor;
   final Widget? trailing;
@@ -327,7 +328,7 @@ class AppRow extends StatelessWidget {
         const SizedBox(width: 11),
         Expanded(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.item),
+            Text(title, maxLines: titleLines, overflow: TextOverflow.ellipsis, style: T.item),
             if (sub != null && sub!.isNotEmpty)
               Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: subColor == null ? T.meta : T.meta.copyWith(color: subColor)),
           ]),

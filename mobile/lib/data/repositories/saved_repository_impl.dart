@@ -18,6 +18,7 @@ class SavedRepositoryImpl implements SavedRepository {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       return Saved(
         routes: {for (final r in j['routes'] as List? ?? const []) '$r'},
+        routeTo: {for (final e in (j['routeTo'] as Map? ?? const {}).entries) '${e.key}': '${e.value}'},
         home: _place(j['home']),
         work: _place(j['work']),
         recents: [for (final p in j['recents'] as List? ?? const []) ?_place(p)],
@@ -39,6 +40,7 @@ class SavedRepositoryImpl implements SavedRepository {
         _key,
         jsonEncode({
           'routes': s.routes.toList(),
+          'routeTo': s.routeTo,
           'home': _json(s.home),
           'work': _json(s.work),
           'recents': s.recents.map(_json).toList(),
