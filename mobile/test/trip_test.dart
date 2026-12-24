@@ -10,6 +10,7 @@ import 'package:bmtc_live/domain/entities/trip.dart';
 import 'package:bmtc_live/domain/logic/journey_logic.dart';
 import 'package:bmtc_live/domain/logic/live_logic.dart';
 import 'package:bmtc_live/domain/logic/plan_logic.dart';
+import 'package:bmtc_live/domain/logic/timetable_logic.dart';
 import 'package:bmtc_live/domain/logic/trip_logic.dart';
 import 'package:bmtc_live/presentation/plan/plan_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,7 +100,7 @@ void main() {
 
   test('an unseen later bus leaves when the timetable says, not after a guessed wait', () async {
     final p = (await repo().trips(_from, _to)).plans.firstWhere((p) => shape(p) == 'metro+KIA-8A');
-    final at = (score(p)!.segs.last.dep!).subtract(unseenBusWait), ready = at.hour * 60 + at.minute;
+    final at = (score(p)!.segs.last.dep!).subtract(unseenBusWait), ready = minuteNow(at);
     final j = score(p, times: [(60, 90), (ready + 25, 94), (ready + 90, 94)])!, b = j.segs.last as BusSeg;
     expect((b.scheduled, b.estimated, b.option.rideSecs), (true, false, 94 * 60));
     expect(b.dep!.difference(at).inMinutes, inInclusiveRange(24, 25));
