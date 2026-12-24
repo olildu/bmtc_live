@@ -2,11 +2,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/saved.dart';
 import '../../domain/usecases/usecases.dart';
 import '../kit/icons.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
 import '../nearby/nearby_cubit.dart';
@@ -77,8 +79,11 @@ class RoutesPage extends StatelessWidget {
                   if (saved.routes.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Tap the star on a route to save it.', style: T.meta)),
                   for (final no in saved.routes) _SavedRoute(no, key: ValueKey(no)),
                   const Section('Near you'),
-                  if (near.rows.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(near.loading ? 'Finding routes near you' : 'No routes found near you.', style: T.meta)),
-                  for (final r in near.rows.where((r) => r.arrivals.isNotEmpty && r.walkSecs <= 1000 && !saved.routes.contains(r.routeNo)).take(5)) RouteRow(r),
+                  if (near.error case final f? when near.rows.isEmpty)
+                    Notice(f, what: 'Could not load routes', onRetry: context.read<NearbyCubit>().retry)
+                  else if (near.rows.isEmpty)
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(near.loading ? 'Finding routes near you' : 'No routes found near you.', style: T.meta)),
+                  for (final r in near.rows.where((r) => r.arrivals.isNotEmpty && r.walkSecs <= 1000 && !saved.routes.contains(r.routeNo)).take(5)) RouteRow(r, live: near.error == null),
                   const Section('Timetables'),
                   AppRow(
                       leading: const AppIcon('clock'),
@@ -112,7 +117,7 @@ class _SavedRoute extends StatefulWidget {
 class _SavedRouteState extends State<_SavedRoute> {
   /// Both directions are live, so the row can say that the buses run the other way.
   List<(RouteSummary, RouteCubit)>? _ways;
-  bool _failed = false;
+  Failure? _failed;
 
   @override
   void initState() {
@@ -121,12 +126,14 @@ class _SavedRouteState extends State<_SavedRoute> {
   }
 
   Future<void> _load() async {
+    setState(() => _failed = null);
     try {
       final all = await sl<SearchRoutes>()(widget.no);
       if (!mounted) return;
       setState(() => _ways = [for (final r in all.where((r) => r.name == widget.no).take(2)) (r, RouteCubit(r.id)..load())]);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+    } catch (e) {
+      final f = Failure.from(e);
+      if (mounted) setState(() => _failed = f);
     }
   }
 
@@ -142,7 +149,11 @@ class _SavedRouteState extends State<_SavedRoute> {
   Widget build(BuildContext context) {
     final ways = _ways;
     if (ways == null || ways.isEmpty) {
-      return AppRow(leading: RouteTag.bus(widget.no), title: _failed || ways != null ? 'Could not load' : 'Loading');
+      if (_failed case final f?) return _again(f, _load);
+      if (ways == null) return AppRow(leading: RouteTag.bus(widget.no), title: 'Loading');
+      return AppRow(
+          leading: RouteTag.bus(widget.no), title: 'Not listed any more', sub: 'Search for it by number',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RouteSearchPage())));
     }
     final to = context.select((SavedCubit c) => c.state.routeTo[widget.no]);
     final i = ways.length > 1 && ways[1].$1.to == to ? 1 : 0;
@@ -156,7 +167,11 @@ class _SavedRouteState extends State<_SavedRoute> {
     );
   }
 
+  Widget _again(Failure f, VoidCallback retry) => AppRow(
+      leading: RouteTag.bus(widget.no), title: f.kind == FailureKind.unknown ? 'Could not load' : f.title, sub: 'Tap to try again', onTap: retry);
+
   Widget _row(RouteSummary r, RouteState s, {RouteSummary? other, RouteState? otherWay}) {
+    if (s.error case final f?) return _again(f, _ways!.firstWhere((w) => w.$1 == r).$2.load);
     int live(RouteState? s) => s?.buses.where((b) => !b.stale).length ?? 0;
     final n = live(s), back = live(otherWay), next = s.arrivals.firstOrNull, then = s.arrivals.elementAtOrNull(1);
     return AppRow(
@@ -202,7 +217,7 @@ class RouteSearchPage extends StatelessWidget {
               if (s.query.isEmpty)
                 const Empty('Search a route number', 'See every live bus on it, its stops and its timetable.')
               else if (s.error != null)
-                Empty('Search failed', s.error!)
+                Problem(s.error!, what: 'Could not search', onRetry: context.read<RouteSearchCubit>().retry)
               else if (s.loading && s.results.isEmpty)
                 const Loading()
               else if (s.results.isEmpty)

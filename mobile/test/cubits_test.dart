@@ -1,4 +1,11 @@
+import 'package:bmtc_live/core/di.dart';
+import 'package:bmtc_live/core/geo.dart';
 import 'package:bmtc_live/domain/entities/entities.dart';
+import 'package:bmtc_live/domain/entities/hail.dart';
+import 'package:bmtc_live/domain/entities/journey.dart';
+import 'package:bmtc_live/domain/entities/trip.dart';
+import 'package:bmtc_live/domain/repositories/journey_repository.dart';
+import 'package:bmtc_live/domain/usecases/usecases.dart';
 import 'package:bmtc_live/domain/logic/plan_logic.dart';
 import 'package:bmtc_live/presentation/nearby/nearby_cubit.dart';
 import 'package:bmtc_live/presentation/plan/plan_cubit.dart';
@@ -14,6 +21,13 @@ const _s = Duration(seconds: 1);
 Future<void> _close(WidgetTester t, BlocBase<Object?> c) {
   c.close();
   return t.pump();
+}
+
+class _Hails implements HailRepository {
+  final List<TripPlan> found;
+  _Hails(this.found);
+  @override
+  Future<List<TripPlan>> hailTrips(Place from, Place to, HailKind kind, {DateTime? at}) async => found;
 }
 
 void main() {
@@ -121,7 +135,7 @@ void main() {
       expect([for (final b in c.state.buses) (b.bus.key, b.stale)], [('stale', true), ('own', false), ('variant', false)]);
       expect(c.state.yourStop?.id, 's7');
       expect([for (final a in c.state.arrivals) a.vehicleKey], ['own']);
-      expect(await c.track(vehicleKey: 'variant'), contains('already passed'));
+      expect((await c.track(vehicleKey: 'variant'))?.message, contains('already passed'));
       expect(await c.track(), isNull);
       final q = f.tracking.requests.single;
       expect(q.routeIds, ['r', 'r2']);
@@ -194,6 +208,32 @@ void main() {
       expect((q.vehicleKey, q.headsign, q.boardStop.id), ('vb', 'End', 'onb'));
       await _close(t, c);
       expect(f.live.open, isEmpty);
+    });
+
+    testWidgets('to the airport with no KIA-4A running: a bike to Tin Factory for the live KIA-8, 26 km away', (t) async {
+      await setup();
+      final f = await Fakes.register(), now = t.binding.clock.now;
+      const clinic = Place(name: 'MM Clinic', lat: 12.97435, lon: 77.63858), airport = Place(name: 'Airport', lat: 13.1989, lon: 77.7068);
+      Ride bus(String no, double lat, double lon) => Ride(routeId: no, routeNo: no, routeIds: [no], tags: const ['Vayu Vajra'], board: stop('on$no', lat: lat, lon: lon),
+          alight: stop('off$no', lat: 13.1985, lon: 77.7065), walkStart: 300, walkEnd: 60, rideSecs: 5400, fare: 350);
+      final k4 = bus('KIA-4A', 12.9735, 77.6400), k7 = bus('KIA-7A', 12.9610, 77.6380), k8 = bus('KIA-8', 12.9968, 77.6695);
+      TripPlan plan(Ride r, {bool bike = true}) => TripPlan(key: '${bike ? 'HS:' : ''}${r.routeNo}', legs: [PlanBus(r, dep: now().add(const Duration(minutes: 40)), arr: now().add(const Duration(minutes: 130)))],
+          hailStart: bike ? HailPart.over(HailKind.bike, distanceM(clinic.lat, clinic.lon, r.board.lat, r.board.lon), now(), careful: true) : null);
+      f.journeys.rides = [k4];
+      sl.registerFactory(() => FindHailTrips(_Hails([plan(k7), plan(k8)])));
+      f.live.eta('onKIA-8', 'KIA-8', 'v8', 2700, now());
+      f.live.eta('offKIA-8', 'KIA-8', 'v8', 8100, now());
+      f.live.bus(liveBus('v8', 'KIA-8', now()));
+      final c = PlanCubit(now: now)..setHail(HailKind.bike);
+      await c.setFrom(clinic);
+      await c.setTo(airport);
+      await t.pump(_s);
+      await t.pump(_s);
+      final j = c.state.journeys.firstWhere((j) => j.arriveAt != null);
+      expect(j.hailStart?.kind, HailKind.bike);
+      expect((j.segs.single as BusSeg).option.ride.routeNo, 'KIA-8');
+      expect(c.state.whole, isNotNull);
+      await _close(t, c);
     });
 
     testWidgets('place search is debounced', (t) async {

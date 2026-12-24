@@ -2,14 +2,18 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
+import '../../core/walking.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/metro.dart';
 import '../../domain/logic/live_logic.dart';
 import '../../domain/logic/nearby_logic.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 import '../kit/icons.dart';
 import '../kit/motion.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
 import '../metro/metro_host.dart';
@@ -54,8 +58,8 @@ class _NearbyPageState extends State<NearbyPage> {
   static int _radius = 1000;
   static bool _metro = true;
 
-  Widget _in(int i, NearbyRow r) =>
-      Enter(key: ValueKey('${r.routeNo}${r.headsign}${r.boardStop.id}'), id: 'row${r.routeNo}${r.headsign}${r.boardStop.id}', index: i, child: RouteRow(r, first: i == 0));
+  Widget _in(int i, NearbyRow r, bool live) =>
+      Enter(key: ValueKey('${r.routeNo}${r.headsign}${r.boardStop.id}'), id: 'row${r.routeNo}${r.headsign}${r.boardStop.id}', index: i, child: RouteRow(r, first: i == 0, live: live));
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +68,7 @@ class _NearbyPageState extends State<NearbyPage> {
       builder: (context, s) => MetroHost(
         builder: (context, net, now) {
           final at = s.center;
-          final rows = [for (final r in s.rows) if (r.walkSecs <= _radius * 1.3 / 80 * 60) r];
+          final rows = [for (final r in s.rows) if (r.walkSecs <= walkTime(_radius.toDouble())) r];
           final live = [for (final r in rows) if (r.arrivals.isNotEmpty) r], quiet = rows.length - live.length;
           final shown = {for (final r in live) for (final a in r.arrivals.take(2)) a.vehicleKey: r};
           final stops = {for (final r in rows) r.boardStop.id: r.boardStop};
@@ -72,7 +76,7 @@ class _NearbyPageState extends State<NearbyPage> {
           final stations = !_metro || at == null || net == null ? const <({MetroStation station, double metres})>[] : net.near(at.lat, at.lon).take(2).toList();
           final trains = [
             for (final st in stations)
-              for (final d in net!.departures(st.station.id, now.add(Duration(seconds: (st.metres * 1.3 / 80 * 60).round())), n: 1))
+              for (final d in net!.departures(st.station.id, now.add(Duration(seconds: walkTime(st.metres))), n: 1))
                 if (d.times.isNotEmpty) _TrainRow(st, d, now),
           ].take(3);
           final close = [for (final r in live.take(2)) ?r.arrivals.first.bus];
@@ -131,7 +135,7 @@ class _NearbyPageState extends State<NearbyPage> {
                 ]),
               ),
             ]),
-            header: off || s.error != null
+            header: off || s.error != null && live.isEmpty
                 ? const SizedBox.shrink()
                 : Row(children: [
                     Expanded(
@@ -139,10 +143,12 @@ class _NearbyPageState extends State<NearbyPage> {
                         Text(s.stopName == null ? (s.loading ? 'Finding buses near you' : 'Near you') : (s.isArea ? 'Around ${s.stopName}' : s.stopName!),
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: T.title),
                         Row(children: [
-                          const LiveDot(),
+                          LiveDot(live: s.error == null && !liveDown),
                           Flexible(
                               child: Text(
-                                  s.isArea
+                                  s.error != null || liveDown
+                                      ? 'Not live right now'
+                                      : s.isArea
                                       ? 'Live in the area you picked'
                                       : rows.isEmpty
                                           ? 'Live'
@@ -160,20 +166,26 @@ class _NearbyPageState extends State<NearbyPage> {
                   ]),
             children: [
               if (off)
-                Empty('Location is off', 'Turn it on to see the buses near you, or move the map and search an area.',
-                    actions: [BigButton('Try again', onTap: cubit.load)])
-              else if (s.error != null)
-                Empty('Could not load buses', s.error!, actions: [BigButton('Try again', onTap: cubit.load)])
+                Problem(s.error ?? const Failure.of(FailureKind.locationOff),
+                    body: s.error?.fix == Fix.retry
+                        ? 'Try again near a window, or move the map and search an area.'
+                        : '${s.error?.kind == FailureKind.locationDenied ? 'Allow it' : 'Turn on Location Services'} in Settings to see the buses near you, or move the map and search an area.',
+                    onRetry: cubit.load)
+              else if (s.error != null && live.isEmpty)
+                Problem(s.error!, what: 'Could not load buses', onRetry: cubit.retry)
               else if (s.loading && live.isEmpty)
                 const Loading()
               else ...[
-                if (live.isEmpty)
+                if (s.error != null) Notice(s.error!, what: 'Could not load buses', body: 'These are the buses from before.', onRetry: cubit.retry),
+                if (live.isEmpty && liveDown)
+                  Problem(const Failure.of(FailureKind.liveDown), onRetry: cubit.retry)
+                else if (live.isEmpty)
                   Empty('No buses nearby', 'Nothing is running within ${_radius < 1000 ? '$_radius m' : '${_radius ~/ 1000} km'} right now.',
                       actions: [if (_radius < 2000) BigButton('Look within 2 km', onTap: () => setState(() => _radius = 2000))]),
-                for (final (i, r) in live.take(3).indexed) _in(i, r),
+                for (final (i, r) in live.take(3).indexed) _in(i, r, s.error == null && !liveDown),
                 for (final (i, t) in trains.indexed) Enter(id: 'train$i', index: 3 + i, child: t),
-                for (final (i, r) in live.skip(3).indexed) _in(i + 6, r),
-                if (quiet > 0)
+                for (final (i, r) in live.skip(3).indexed) _in(i + 6, r, s.error == null && !liveDown),
+                if (quiet > 0 && !liveDown)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text('$quiet more ${quiet == 1 ? 'route' : 'routes'} here with no live bus right now.', style: T.meta),
@@ -202,7 +214,7 @@ class _TrainRow extends StatelessWidget {
   Widget build(BuildContext context) => AppRow(
         leading: RouteTag.metro(d.lineName),
         title: d.to,
-        sub: '${at.station.name} metro, ${minsOf((at.metres * 1.3 / 80 * 60).round())} min walk',
+        sub: '${at.station.name} metro, ${minsOf(walkTime(at.metres))} min walk',
         trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           EtaText(d.times.first.difference(now).inSeconds, color: AppColors.text),
           const Text('scheduled', style: T.meta),
@@ -213,9 +225,11 @@ class _TrainRow extends StatelessWidget {
 
 /// One route at one stop: the first bus you can catch, when to leave, and the one after.
 class RouteRow extends StatelessWidget {
-  const RouteRow(this.r, {super.key, this.first = false});
+  const RouteRow(this.r, {super.key, this.first = false, this.live = true});
   final NearbyRow r;
-  final bool first;
+
+  /// Without [live], these are the minutes from before the connection went.
+  final bool first, live;
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +251,7 @@ class RouteRow extends StatelessWidget {
                   : 'Leave in $leave min$far',
       subColor: ok && leave <= 1 ? AppColors.warn : null,
       trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        EtaText(a?.eta, color: ok ? AppColors.live : AppColors.muted),
+        EtaText(a?.eta, color: ok && live ? AppColors.live : AppColors.muted),
         if (then != null) Text('then ${minsOf(then.eta)}', style: T.meta),
       ]),
       onTap: () => openRow(r, a),

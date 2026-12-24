@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../kit/icons.dart';
 import '../kit/motion.dart';
+import '../kit/problem.dart';
 import '../kit/sprites.dart';
 import '../kit/widgets.dart';
 import '../map/live_map.dart';
@@ -33,10 +35,12 @@ class Shell extends StatelessWidget {
         listenable: nav,
         builder: (context, _) {
           final here = context.select<NearbyCubit, ({double lat, double lon})?>((c) => c.state.here), v = nav.top;
-          nav.map.locate = () {
+          nav.map.locate = () async {
             if (here == null) {
-              context.read<NearbyCubit>().load();
+              final near = context.read<NearbyCubit>();
               toast(context, 'Finding your location');
+              await near.load();
+              if (context.mounted && near.state.noLocation) showFailure(context, near.state.error ?? const Failure.of(FailureKind.locationUnknown));
             } else {
               nav.map.flyTo.value = here;
             }

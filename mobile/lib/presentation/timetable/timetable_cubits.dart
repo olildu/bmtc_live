@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/ist.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/timetable.dart';
 import '../../domain/logic/timetable_logic.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 
 const _tick = Duration(seconds: 30);
 
@@ -16,7 +18,7 @@ const _tick = Duration(seconds: 30);
 class TimetableState {
   const TimetableState({this.loading = true, this.error, this.stopName, this.times = const [], this.nextIndex = -1});
   final bool loading;
-  final String? error;
+  final Failure? error;
 
   /// The timetable's stop that [times] are for.
   final String? stopName;
@@ -36,13 +38,20 @@ class TimetableCubit extends Cubit<TimetableState> {
   final Stop? stop;
   final DateTime Function() now;
   Timer? _timer;
+  bool _busy = false;
 
   Future<void> load() async {
+    if (_busy) return;
+    _busy = true;
     emit(const TimetableState());
     try {
       final service = pickService(await sl<FindTimetables>()(routeNo), routeNo, to);
       if (isClosed) return;
-      if (service == null) return emit(TimetableState(loading: false, error: 'No published times for $routeNo'));
+      if (service == null) {
+        return emit(TimetableState(
+            loading: false,
+            error: Failure.of(FailureKind.nothing, title: 'No published times', message: 'BMTC lists no times for $routeNo.')));
+      }
       final day = await sl<GetTimetable>()(service.key);
       if (isClosed) return;
       final i = stopIndex(day, stop), times = sortTimes([for (final t in day.trips) ?t[i]]);
@@ -57,7 +66,10 @@ class TimetableCubit extends Cubit<TimetableState> {
         if (nextTime(times, now()) != state.nextIndex) show();
       });
     } catch (e) {
-      if (!isClosed) emit(TimetableState(loading: false, error: '$e'));
+      final f = Failure.from(e);
+      if (!isClosed) emit(TimetableState(loading: false, error: f));
+    } finally {
+      _busy = false;
     }
   }
 
@@ -72,20 +84,26 @@ class TimetableCubit extends Cubit<TimetableState> {
 class NightState {
   const NightState({this.loading = true, this.error, this.buses = const []});
   final bool loading;
-  final String? error;
+  final Failure? error;
   final List<NightBus> buses;
 }
 
 class NightCubit extends Cubit<NightState> {
   NightCubit() : super(const NightState());
+  bool _busy = false;
 
   Future<void> load() async {
+    if (_busy) return;
+    _busy = true;
     emit(const NightState());
     try {
       final buses = await sl<GetNightBuses>()();
       if (!isClosed) emit(NightState(loading: false, buses: buses));
     } catch (e) {
-      if (!isClosed) emit(NightState(loading: false, error: '$e'));
+      final f = Failure.from(e);
+      if (!isClosed) emit(NightState(loading: false, error: f));
+    } finally {
+      _busy = false;
     }
   }
 }
@@ -98,7 +116,7 @@ class BetweenState {
   final Place? from;
   final Place? to;
   final bool loading;
-  final String? error;
+  final Failure? error;
   final List<BetweenBus> buses;
 }
 
@@ -118,13 +136,16 @@ class BetweenCubit extends Cubit<BetweenState> {
     emit(BetweenState(from: from, to: to, loading: to != null));
     if (to == null) return;
     bool old() => isClosed || seq != _seq;
-    void fail(String e) => emit(BetweenState(from: from, to: to, error: e));
+    void fail(Failure e) => emit(BetweenState(from: from, to: to, error: e));
     try {
       var start = from;
       if (start == null) {
         final me = await sl<GetCurrentLocation>()();
         if (old()) return;
-        if (me == null) return fail('Location is off. Pick a start point.');
+        if (me == null) {
+          final why = await locationFailure();
+          return old() ? null : fail(why);
+        }
         start = Place(name: 'My location', lat: me.lat, lon: me.lon);
       }
       final found = await sl<FindScheduledBuses>()(start, to);
@@ -133,7 +154,8 @@ class BetweenCubit extends Cubit<BetweenState> {
       show();
       _timer = Timer.periodic(_tick, (_) => show());
     } catch (e) {
-      if (!old()) fail('$e');
+      final f = Failure.from(e);
+      if (!old()) fail(f);
     }
   }
 

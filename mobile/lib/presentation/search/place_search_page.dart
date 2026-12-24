@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/entities/saved.dart';
 import '../kit/icons.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../nearby/nearby_cubit.dart';
 import '../plan/plan_cubit.dart';
@@ -157,9 +158,14 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
                       const Section('Places'),
                     ],
                     if (s.searchError != null)
-                      Empty('Search is not working', s.searchError!)
+                      Problem(s.searchError!, what: 'Could not search', onRetry: () {
+                        _places.searchAgain();
+                        if (rs.error != null) _routes.retry();
+                      })
                     else if (s.places.isEmpty && s.searching)
                       const Loading(rows: 4)
+                    else if (s.places.isEmpty && rs.error != null)
+                      Problem(rs.error!, what: 'Could not search', onRetry: _routes.retry)
                     else if (s.places.isEmpty)
                       Empty('No places found', rs.results.isNotEmpty ? 'Try a landmark or an area name.' : 'Check the spelling, or try a nearby landmark.')
                     else

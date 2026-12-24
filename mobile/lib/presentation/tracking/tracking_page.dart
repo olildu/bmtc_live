@@ -5,18 +5,24 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/live_trip.dart';
 import '../../domain/logic/live_logic.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 import '../kit/icons.dart';
 import '../kit/motion.dart';
+import '../kit/problem.dart';
 import '../kit/street.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
 import '../nearby/nearby_cubit.dart';
 import '../settings/settings_page.dart';
 import '../shell/nav.dart';
+import '../trip/live_trip_card.dart';
+import '../trip/live_trip_cubit.dart';
 import 'tracking_cubit.dart';
 
 class TrackingPage extends StatefulWidget {
@@ -34,22 +40,71 @@ class _TrackingPageState extends State<TrackingPage> {
     return _streets[b.id] ??= Street.values.firstWhere((s) => !_streets.containsValue(s), orElse: () => Street.values.first);
   }
 
+  final _trip = sl.isRegistered<WatchTrip>() ? LiveTripCubit() : null;
   late final Timer _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+
+  /// Looked at again when the user comes back, perhaps from Settings.
+  late final _life = AppLifecycleListener(onResume: _look);
+  Set<FailureKind> _off = const {};
+
+  /// The user has read that the last trip ran too long.
+  static bool _readEnd = false;
+
+  Future<void> _look() async {
+    final off = await missingAccess();
+    if (mounted) setState(() => _off = off);
+  }
 
   @override
   void initState() {
     super.initState();
     _tick;
+    _life;
+    _look();
+  }
+
+  /// The one thing switched off that matters most here.
+  Widget? _notice({required bool trip}) {
+    final (kind, body) = _off.contains(FailureKind.locationOff) || _off.contains(FailureKind.locationDenied)
+        ? (
+            _off.contains(FailureKind.locationOff) ? FailureKind.locationOff : FailureKind.locationDenied,
+            trip ? 'Turn on location so the trip can follow you.' : 'Turn it on so tracking keeps going while your phone is locked.',
+          )
+        : _off.contains(FailureKind.notificationsOff)
+        ? (
+            FailureKind.notificationsOff,
+            trip ? 'Turn them on in Settings to be told when to leave and get off.' : 'Turn them on in Settings to be told when your bus is close.',
+          )
+        : _off.contains(FailureKind.liveCardOff)
+        ? (
+            FailureKind.liveCardOff,
+            '${trip ? 'Your trip still runs here.' : 'Tracking still works here.'} To see it on your lock screen, turn on Live Activities in Settings.',
+          )
+        : (null, '');
+    return kind == null ? null : Notice(Failure.of(kind), body: body);
   }
 
   @override
   void dispose() {
     _tick.cancel();
+    _life.dispose();
+    _trip?.close();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => SceneBinder(
+  Widget build(BuildContext context) => switch (_trip) {
+    null => _page(null),
+    final c => BlocProvider.value(
+      value: c,
+      child: BlocBuilder<LiveTripCubit, LiveTrip?>(builder: (_, trip) => _page(trip)),
+    ),
+  };
+
+  Widget _page(LiveTrip? trip) {
+    if (trip != null) _readEnd = false;
+    final ended = trip == null && !_readEnd && (_trip?.timedOut ?? false);
+    return SceneBinder(
     host: sl<Nav>().map,
     scene: const MapScene(hidden: true),
     child: ColoredBox(
@@ -71,8 +126,18 @@ class _TrackingPageState extends State<TrackingPage> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (list.isEmpty)
-                _Card(
+              if (trip != null) LiveTripCard(trip, key: ObjectKey(_trip?.trip)),
+              if (ended)
+                Notice(
+                  const Failure.of(FailureKind.notNow, title: 'Your trip ended', message: 'Trips stop after 4 hours. Plan it again if you are still on your way.'),
+                  actions: [
+                    BigButton('Plan a trip', quiet: true, small: true, onTap: () => sl<Nav>().go(AppTab.plan)),
+                    BigButton('OK', quiet: true, small: true, onTap: () => setState(() => _readEnd = true)),
+                  ],
+                ),
+              if (trip != null || list.isNotEmpty) ?_notice(trip: trip != null),
+              if (list.isEmpty && trip == null)
+                AppCard(
                   children: [
                     const StreetScene(height: 80, clouds: 14),
                     Padding(
@@ -102,7 +167,7 @@ class _TrackingPageState extends State<TrackingPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
-                    '${list.length} of $maxTracked. Each bus also shows on your lock screen while the app runs in the background.',
+                    '${list.length} of $maxTracked.${_off.contains(FailureKind.liveCardOff) ? '' : ' Each bus also shows on your lock screen while the app runs in the background.'}',
                     textAlign: TextAlign.center,
                     style: T.meta,
                   ),
@@ -112,19 +177,8 @@ class _TrackingPageState extends State<TrackingPage> {
         ),
       ),
     ),
-  );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 14),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(22)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-  );
+    );
+  }
 }
 
 class _TrackedCard extends StatefulWidget {
@@ -237,7 +291,7 @@ class _TrackedCardState extends State<_TrackedCard> with TickerProviderStateMixi
       sizeFactor: CurvedAnimation(parent: _fold, curve: Curves.easeInOutCubic),
       child: FadeTransition(
         opacity: _fold,
-        child: _card(context, [
+        child: AppCard(children: [
           Tap(
             squeeze: 1,
             label: 'Open ${b.routeNo} on the map',
@@ -316,6 +370,4 @@ class _TrackedCardState extends State<_TrackedCard> with TickerProviderStateMixi
       ),
     );
   }
-
-  Widget _card(BuildContext context, List<Widget> children) => _Card(children: children);
 }

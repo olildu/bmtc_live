@@ -30,10 +30,13 @@ class ChaloSocket {
   final _last = <String, Map<String, Map<String, dynamic>>>{};
   WebSocket? _ws;
   Timer? _ping, _pong, _retry;
-  bool _connecting = false, _open = false;
+  bool _connecting = false, _open = false, _failed = false;
   int _backoff = 1;
 
   Stream<ChaloEvent> get events => _events.stream;
+
+  /// Wanted, and the last try to connect failed or the connection was lost.
+  bool get down => _failed && !_open && _refs.isNotEmpty;
 
   /// Chalo sends a ref's snapshot once per subscription, so a second listener of the same ref starts from here.
   Map<String, Map<String, dynamic>> snapshot(String ref) => Map.of(_last[ref] ?? const {});
@@ -98,6 +101,7 @@ class ChaloSocket {
         if (identical(_ws, ws)) _onFrame(f);
       }, onDone: () => _onDrop(ws), onError: (_) => _onDrop(ws), cancelOnError: true);
     } catch (_) {
+      _failed = true;
       _scheduleRetry();
     } finally {
       _connecting = false;
@@ -117,6 +121,7 @@ class ChaloSocket {
       case '4':
         if (frame.startsWith('40')) {
           _open = true;
+          _failed = false;
           for (final ref in _refs.keys) {
             _emit('subscribe', ref);
           }
@@ -169,6 +174,7 @@ class ChaloSocket {
     // A socket closed earlier reports it late; by then a new one may be in use.
     if (!identical(_ws, ws)) return;
     _drop();
+    _failed = true;
     if (_refs.isNotEmpty) _scheduleRetry();
   }
 
@@ -198,6 +204,7 @@ class ChaloSocket {
     _ws?.add('2');
     _pong ??= Timer(pongWithin, () {
       _drop();
+      _failed = true;
       _ensure();
     });
   }

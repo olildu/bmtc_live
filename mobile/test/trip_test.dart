@@ -139,6 +139,17 @@ void main() {
     expect(((late.segs.first as BusSeg).scheduled, late.estimated, late.arriveAt != null), (false, true, true));
   });
 
+  test('a trip costs what its rides cost, a guess when one is, and nothing is said when one is unknown', () {
+    final start = now.add(const Duration(hours: 3));
+    Ride r(String id, num? fare, {bool about = false}) => Ride(routeId: id, routeNo: id, routeIds: [id], tags: const [], board: stop(id), alight: stop('off$id'),
+        walkStart: 0, walkEnd: 0, rideSecs: 600, fare: fare, fareAbout: about);
+    String? fare(Ride a, Ride b, {num? total}) => score(TripPlan(key: 'k', fare: total, legs: [PlanBus(a), PlanBus(b)]), start: start)!.fareText;
+    expect(fare(r('a', 10), r('b', 35)), '₹45');
+    expect(fare(r('a', 10), r('b', 35, about: true)), 'about ₹45');
+    expect(fare(r('a', 10), r('b', null)), isNull);
+    expect(fare(r('a', 10), r('b', 35), total: 40), '₹40', reason: "Chalo's own total");
+  });
+
   test('a trip that stops short has no walk at the end', () async {
     final p = (await repo().trips(_from, _to)).plans.firstWhere((p) => p.remainingM != null);
     final j = score(p, eta: {p.rides.first.routeNo: 900})!;

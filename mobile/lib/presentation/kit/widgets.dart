@@ -16,6 +16,8 @@ abstract final class T {
   static const section = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
   static const soft = TextStyle(fontSize: 15, color: AppColors.soft, height: 1.35);
   static const meta = TextStyle(fontSize: 14, color: AppColors.muted, height: 1.3);
+  /// The unit after a big number.
+  static const unit = TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.muted, height: 1);
   static TextStyle num(double size, Color c) => TextStyle(
       fontFamily: 'GeistMono', fontSize: size, fontWeight: FontWeight.w600, color: c, letterSpacing: -size * .05, height: 1);
 }
@@ -105,14 +107,17 @@ class EtaText extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
       Roll(h ? '${minsOf(s) ~/ 60}:${'${minsOf(s) % 60}'.padLeft(2, '0')}' : '${minsOf(s)}', style: T.num(size, color)),
       if (unit)
-        Text(h ? ' h' : ' min', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.muted, height: 1)),
+        Text(h ? ' h' : ' min', style: T.unit),
     ]);
   }
 }
 
 class LiveDot extends StatefulWidget {
-  const LiveDot({super.key, this.live = true});
+  const LiveDot({super.key, this.live = true, this.color = AppColors.warn});
   final bool live;
+
+  /// When it is not live.
+  final Color color;
   @override
   State<LiveDot> createState() => _LiveDotState();
 }
@@ -137,7 +142,7 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
         width: 8,
         height: 8,
         margin: const EdgeInsets.only(right: 7),
-        decoration: BoxDecoration(color: widget.live ? AppColors.live : AppColors.warn, shape: BoxShape.circle));
+        decoration: BoxDecoration(color: widget.live ? AppColors.live : widget.color, shape: BoxShape.circle));
     return widget.live ? FadeTransition(opacity: Tween(begin: 1.0, end: .3).animate(_c), child: dot) : dot;
   }
 }
@@ -338,6 +343,19 @@ class AppRow extends StatelessWidget {
     );
     return onTap == null ? body : Tap(onTap: onTap, child: body);
   }
+}
+
+/// A panel in a list of them, such as one tracked bus.
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(22)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      );
 }
 
 class Empty extends StatelessWidget {

@@ -2,15 +2,22 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/hail.dart';
 import '../../domain/entities/journey.dart';
 import '../../domain/entities/saved.dart';
 import '../../domain/logic/plan_logic.dart';
 import '../../domain/logic/trip_logic.dart';
+import '../../domain/logic/trip_start.dart';
+import '../../domain/usecases/usecases.dart';
+import '../access.dart';
+import '../kit/hail.dart';
 import '../kit/icons.dart';
 import '../kit/links.dart';
 import '../kit/motion.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
 import '../metro/metro_host.dart';
@@ -19,6 +26,7 @@ import '../nearby/nearby_page.dart';
 import '../saved_cubit.dart';
 import '../search/place_search_page.dart';
 import '../shell/nav.dart';
+import '../trip/start_trip_button.dart';
 import 'plan_cubit.dart';
 
 String segName(JourneySeg s) => switch (s) { BusSeg(:final option) => option.ride.routeNo, MetroSeg(:final leg) => leg.lineName };
@@ -45,11 +53,18 @@ String serviceName(JourneySeg s) => switch (s) {
 /// What kind of trip it is, in one line under its times.
 String tripNotes(Journey j) => [
       '${minsOf(j.walkSecs)} min walk',
+      for (final h in [?j.hailStart, ?j.hailEnd]) '${h.kmText} by ${h.kind.label.toLowerCase()}',
       for (final t in {for (final s in j.segs) serviceName(s)}) if (t.isNotEmpty) t,
       if (j.byMetro) 'metro scheduled',
       if (j.arriveAt != null && j.scheduled) 'bus from the timetable',
       if (j.arriveAt != null && j.estimated) 'part estimated',
     ].join(', ');
+
+/// As on the street of a running trip.
+const hailColor = Color(0xFFF0C93A);
+
+String _hailText(HailPart h) =>
+    '${h.kmText}, about ${minsOf(h.rideSecs)} min and ${minsOf(h.waitSecs)} min for the rider to come';
 
 String leaveText(int secs) => secs < 45 ? 'Leave now' : 'Leave in ${minsOf(secs)} min';
 
@@ -81,10 +96,10 @@ MapScene tripScene(PlanState s, Journey? j, String key) {
     fit: [?me, ?end, for (final g in j.segs) ...[(lat: g.fromLat, lon: g.fromLon), (lat: g.toLat, lon: g.toLon)]],
     lines: [
       ...lines,
-      if (me != null) SceneLine([[me.lat, me.lon], [a.fromLat, a.fromLon]], walk, dashed: true),
+      if (me != null) SceneLine([[me.lat, me.lon], [a.fromLat, a.fromLon]], j.hailStart == null ? walk : hailColor, dashed: true),
       for (var i = 1; i < j.segs.length; i++)
         SceneLine([[j.segs[i - 1].toLat, j.segs[i - 1].toLon], [j.segs[i].fromLat, j.segs[i].fromLon]], walk, dashed: true),
-      if (end != null && j.remainingM == null) SceneLine([[z.toLat, z.toLon], [end.lat, end.lon]], walk, dashed: true),
+      if (end != null && j.remainingM == null) SceneLine([[z.toLat, z.toLon], [end.lat, end.lon]], j.hailEnd == null ? walk : hailColor, dashed: true),
     ],
     pin: (lat: a.fromLat, lon: a.fromLon),
     end: end,
@@ -225,10 +240,18 @@ class PlanPage extends StatelessWidget {
                       if (s.loading)
                         const Loading(rows: 4)
                       else if (s.noLocation)
-                        Empty('Location is off', 'Turn it on, or choose where you are starting from.', actions: [BigButton('Choose a start', onTap: () => _pick(context, from: true))])
+                        Problem(s.error ?? const Failure.of(FailureKind.locationOff),
+                            body: s.error?.fix == Fix.retry
+                                ? 'Try again near a window, or choose where you are starting from.'
+                                : '${s.error?.kind == FailureKind.locationDenied ? 'Allow it' : 'Turn on Location Services'} in Settings, or choose where you are starting from.',
+                            more: [BigButton('Choose a start', quiet: s.error?.fix != Fix.retry, onTap: () => _pick(context, from: true))],
+                            onRetry: c.plan)
                       else ...[
-                        if (s.error != null)
-                          Empty(s.journeys.isEmpty ? 'Could not plan this trip' : 'Buses could not be loaded', s.error!, actions: [BigButton('Try again', onTap: c.plan)]),
+                        if (s.error case final f?)
+                          if (s.journeys.isEmpty)
+                            Problem(f, what: 'Could not plan this trip', onRetry: c.plan)
+                          else
+                            Notice(f, what: 'Some buses could not be loaded', body: 'This is what we have so far. Try again for the rest.', onRetry: c.plan),
                         if (s.planned) _Results(s, key: ValueKey('${to.lat},${to.lon},${s.fromPos}')) else for (final (i, j) in s.journeys.indexed) _card(to, i, j),
                       ],
                     ],
@@ -277,14 +300,24 @@ class _ResultsState extends State<_Results> {
         const Row(children: [LiveDot(live: false), Expanded(child: Text('Checking live buses', style: T.meta))]),
       if (s.twoBusOnly) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Nothing simpler can be caught right now, so these take 2 buses or more.', style: T.soft)),
       for (final (i, j) in ok.indexed) _card(to, i, j),
+      if ((s.whole, s.fromPos) case (final h?, final at?))
+        AppRow(
+          leading: const AppIcon('bike'),
+          title: '${h.kind.label} all the way',
+          sub: '${h.kmText}, ${h.fareText}',
+          trailing: EtaText(h.secs, size: 22, color: AppColors.text),
+          onTap: () => _bookWhole(context, HailOffer(part: h, fromName: s.from?.name ?? 'My location', toName: to.name, from: at, to: (lat: to.lat, lon: to.lon))),
+        ),
       if (open) for (final (i, j) in idle.indexed) _card(to, ok.length + i, j, checking: !s.settled),
       if (!open && idle.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: BigButton('Show ${idle.length} more with no bus right now', quiet: true, onTap: () => setState(() => _all = true)),
         ),
+      if (s.settled && liveDown) Padding(padding: const EdgeInsets.only(top: 10), child: Notice(const Failure.of(FailureKind.liveDown), onRetry: c.plan)),
       if (s.settled && s.journeys.isEmpty && closer.isEmpty && s.twoBusHidden == 0)
-        Empty('No way found', s.includeMetro ? 'No bus or metro links these places right now.' : 'Try turning metro on.'),
+        Empty('No way found', s.includeMetro ? 'No bus or metro links these places right now. Try another time or a nearby place.' : 'Try turning metro on.',
+            actions: [BigButton('Choose another place', onTap: () => goWhereTo(context))]),
       if (s.settled && s.twoBusHidden > 0)
         Padding(
           padding: const EdgeInsets.only(top: 10),
@@ -301,6 +334,21 @@ class _ResultsState extends State<_Results> {
   }
 }
 
+void _bookWhole(BuildContext context, HailOffer o) => showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${o.part.kind.label} to ${o.toName}', style: T.title),
+            const SizedBox(height: 6),
+            Text(_hailText(o.part), style: T.meta),
+            HailButtons(o),
+          ]),
+        ),
+      ),
+    );
+
 class JourneyCard extends StatelessWidget {
   const JourneyCard(this.j, {super.key, this.best = false, this.index = 0, this.checking = false});
 
@@ -312,8 +360,8 @@ class JourneyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final arrive = j.arriveAt, leave = j.leaveIn, now = DateTime.now();
-    final total = arrive == null ? 0 : arrive.difference(now).inSeconds - (leave ?? 0);
+    final arrive = j.arriveAt, leave = j.goIn, now = DateTime.now();
+    final total = arrive == null ? 0 : arrive.difference(now).inSeconds - (j.leaveIn ?? 0);
     int flex(int secs) => (secs / 30).round().clamp(1, 1000);
     // Wide enough to read the number on a short hop at the end of a long trip.
     int ride(JourneySeg g) => flex([g.dep == null || g.arr == null ? 600 : g.arr!.difference(g.dep!).inSeconds, total ~/ 7].reduce((a, b) => a > b ? a : b));
@@ -347,7 +395,7 @@ class JourneyCard extends StatelessWidget {
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
               if (arrive != null) EtaText(tripSecs(j, now, later: context.read<PlanCubit>().state.when != null), size: best ? 29 : 22, color: AppColors.text),
-              if (j.fare != null) Text('₹${j.fare}', style: T.meta),
+              if (j.fareText case final fare?) Text(fare, style: T.meta),
             ]),
           ]),
           if (arrive != null)
@@ -356,7 +404,7 @@ class JourneyCard extends StatelessWidget {
               child: SizedBox(
                 height: 30,
                 child: Unroll(index: index, child: Row(spacing: 3, children: [
-                  Expanded(flex: flex(j.walkStart), child: const _WalkBar()),
+                  Expanded(flex: flex(j.walkStart), child: j.hailStart == null ? const _WalkBar() : _HailBar(j.hailStart!)),
                   for (final (i, g) in j.segs.indexed) ...[
                     if (i > 0) const SizedBox(width: 12, child: _WalkBar()),
                     Expanded(
@@ -369,7 +417,7 @@ class JourneyCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (j.remainingM == null) Expanded(flex: flex(j.walkEnd), child: const _WalkBar()),
+                  if (j.remainingM == null) Expanded(flex: flex(j.walkEnd), child: j.hailEnd == null ? const _WalkBar() : _HailBar(j.hailEnd!)),
                 ])),
               ),
             ),
@@ -377,6 +425,21 @@ class JourneyCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HailBar extends StatelessWidget {
+  const _HailBar(this.part);
+  final HailPart part;
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minWidth: 44),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: hailColor, borderRadius: BorderRadius.circular(6)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(part.kind.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF111111))),
+        ),
+      );
 }
 
 /// Walking, as diagonal stripes.
@@ -420,10 +483,15 @@ class TripView extends StatelessWidget {
               Empty('This trip is no longer available', 'The times have changed.', actions: [BigButton('See other trips', onTap: sl<Nav>().back)])
             ]);
           }
-          final leave = j.leaveIn, arrive = j.arriveAt, bus = j.trackable ?? j.bus, end = s.to;
+          final leave = j.goIn, arrive = j.arriveAt, bus = j.trackable ?? j.bus, end = s.to;
           LatLon start(JourneySeg g) => (lat: g.fromLat, lon: g.fromLon);
           final last = j.segs.last;
           final steps = <Widget>[
+            if (j.hailStart case final h?)
+              _Step('bike', '${h.kind.label} to ${j.segs.first.fromName}${j.segs.first is MetroSeg ? ' metro' : ''}', _hailText(h), leave == null ? null : now.add(Duration(seconds: leave < 0 ? 0 : leave)),
+                  color: hailColor,
+                  link: s.fromPos == null ? null : HailButtons(HailOffer(part: h, fromName: s.from?.name ?? 'My location', toName: j.segs.first.fromName, from: s.fromPos!, to: start(j.segs.first))))
+            else
             _Step('walk', 'Walk to ${j.segs.first.fromName}${j.segs.first is MetroSeg ? ' metro' : ''}', '${minsOf(j.walkStart)} min',
                 leave == null ? null : now.add(Duration(seconds: leave < 0 ? 0 : leave)),
                 link: DirectionsLink(start(j.segs.first))),
@@ -460,6 +528,12 @@ class TripView extends StatelessWidget {
               },
             ],
             if (j.remainingM == null) ...[
+              if (j.hailEnd case final h?)
+                _Step('bike', '${h.kind.label} to $to', '${_hailText(h)}. Book it when you are about ${minsOf(h.waitSecs)} min from ${last.toName}.', arrive?.subtract(Duration(seconds: j.walkEnd)),
+                    approx: true,
+                    color: hailColor,
+                    link: end == null ? null : HailButtons(HailOffer(part: h, fromName: last.toName, toName: to, from: (lat: last.toLat, lon: last.toLon), to: (lat: end.lat, lon: end.lon))))
+              else
               _Step('walk', 'Walk to $to', '${minsOf(j.walkEnd)} min', arrive?.subtract(Duration(seconds: j.walkEnd)),
                   approx: j.estimated, link: end == null ? null : DirectionsLink((lat: end.lat, lon: end.lon))),
               _Step('flag', to, 'You are there', arrive, approx: j.estimated, last: true),
@@ -469,21 +543,33 @@ class TripView extends StatelessWidget {
                   last: true,
                   link: end == null ? null : DirectionsLink((lat: end.lat, lon: end.lon), from: (lat: last.toLat, lon: last.toLon))),
           ];
+          Future<VoidCallback?> follow(RideOption bus) async {
+            final err = await context.read<PlanCubit>().track(option: bus, alertMins: sl<SavedCubit>().state.alertMins);
+            final done = err == null ? await trackedText(bus.ride.routeNo) : '';
+            if (!context.mounted) return null;
+            return () {
+              if (err != null) return showFailure(context, err, what: 'Could not track ${bus.ride.routeNo}');
+              toast(context, done);
+              sl<Nav>().go(AppTab.tracking);
+            };
+          }
+
           Widget track(RideOption bus) => RideButton(
-                    bus.seen == null ? (bus.scheduled ? 'Scheduled, nothing to track yet' : 'No live bus to track') : 'Track ${bus.ride.routeNo}',
-                    livery: serviceTag(bus.ride.routeNo, bus.ride.tags),
-                    onRide: bus.seen == null
-                        ? null
-                        : () async {
-                            final err = await context.read<PlanCubit>().track(option: bus, alertMins: sl<SavedCubit>().state.alertMins);
-                            if (!context.mounted) return null;
-                            return () {
-                              toast(context, err ?? "Tracking ${bus.ride.routeNo}. It's on your lock screen too.");
-                              if (err == null) sl<Nav>().go(AppTab.tracking);
-                            };
-                          },
-                  );
-          final first = j.segs.first;
+                bus.seen == null ? (bus.scheduled ? 'Scheduled, nothing to track yet' : 'No live bus to track') : 'Track ${bus.ride.routeNo}',
+                livery: serviceTag(bus.ride.routeNo, bus.ride.tags),
+                onRide: bus.seen == null ? null : () => follow(bus),
+              );
+          final first = j.segs.first, me = s.fromPos;
+          final from = s.from ?? (me == null ? null : Place(name: 'My location', lat: me.lat, lon: me.lon));
+          final trip = s.when != null || from == null || end == null || !sl.isRegistered<StartTrip>()
+              ? null
+              : tripStartOf(j, from, end, others: [for (final o in [...s.journeys, ...s.closer]) if (o.key != j.key) o]);
+          final both = j.trackable != null && first is MetroSeg;
+          final stacked = MediaQuery.sizeOf(context).width < 354 || MediaQuery.textScalerOf(context).scale(10) > 13;
+          final quiet = [
+            if (j.trackable case final b?) _Quiet('Track ${b.ride.routeNo}', () => follow(b)),
+            if (first is MetroSeg) _Quiet(both && !stacked ? 'Remind me' : 'Remind me to leave', () => remindMetro(context, first.fromName, first.leg.dep, j.walkStart)),
+          ];
           return MapView(
             scene: tripScene(s, j, 'trip'),
             top: top,
@@ -498,10 +584,18 @@ class TripView extends StatelessWidget {
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
                 if (arrive != null) EtaText(tripSecs(j, now, later: s.when != null), color: AppColors.text),
-                if (j.fare != null) Text('₹${j.fare}', style: T.meta),
+                if (j.fareText case final fare?) Text(fare, style: T.meta),
               ]),
             ]),
-            cta: first is MetroSeg
+            cta: trip != null
+                ? MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.2,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+                      StartTripButton(trip),
+                      if (stacked) ...quiet else if (quiet.isNotEmpty) Row(spacing: 8, children: [for (final q in quiet) Expanded(child: q)]),
+                    ]),
+                  )
+                : first is MetroSeg
                 ? Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
                     if (j.trackable case final b?) track(b),
                     _Remind(first, j.walkStart),
@@ -524,6 +618,31 @@ class _Dashes extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dashes o) => false;
+}
+
+/// A second choice under the main button.
+class _Quiet extends StatefulWidget {
+  const _Quiet(this.text, this.act);
+  final String text;
+  final RideAction act;
+  @override
+  State<_Quiet> createState() => _QuietState();
+}
+
+class _QuietState extends State<_Quiet> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    setState(() => _busy = true);
+    try {
+      (await widget.act())?.call();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => BigButton(widget.text, quiet: true, small: true, onTap: _busy ? null : _go);
 }
 
 class _Remind extends StatelessWidget {

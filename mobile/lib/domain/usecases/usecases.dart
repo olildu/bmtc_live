@@ -1,13 +1,17 @@
 import '../../core/failure.dart';
 import '../../core/ist.dart';
 import '../entities/entities.dart';
+import '../entities/hail.dart';
+import '../entities/live_trip.dart';
 import '../entities/metro.dart';
 import '../entities/saved.dart';
 import '../entities/timetable.dart';
 import '../entities/trip.dart';
 import '../logic/metro_logic.dart' show stationEntry;
+import '../repositories/access_repository.dart';
 import '../repositories/journey_repository.dart';
 import '../repositories/live_repository.dart';
+import '../repositories/live_trip_repository.dart';
 import '../repositories/location_repository.dart';
 import '../repositories/metro_repository.dart';
 import '../repositories/reminder_repository.dart';
@@ -17,6 +21,7 @@ import '../repositories/timetable_repository.dart';
 import '../repositories/tracking_repository.dart';
 
 const maxTracked = 5;
+const trackLimit = Failure.of(FailureKind.trackLimit, title: 'You are tracking $maxTracked buses');
 
 class SearchRoutes {
   final RouteRepository repo;
@@ -58,7 +63,7 @@ class TrackBus {
   final TrackingRepository repo;
   TrackBus(this.repo);
   Future<TrackedBus> call(TrackRequest r) {
-    if (repo.current.length >= maxTracked) throw const Failure('You can track up to $maxTracked buses at once');
+    if (repo.current.length >= maxTracked) throw trackLimit;
     return repo.track(r);
   }
 }
@@ -94,6 +99,12 @@ class FindTrips {
   Future<FoundTrips> call(Place from, Place to, {DateTime? at}) => repo.trips(from, to, at: at);
 }
 
+class FindHailTrips {
+  final HailRepository repo;
+  FindHailTrips(this.repo);
+  Future<List<TripPlan>> call(Place from, Place to, HailKind kind, {DateTime? at}) => repo.hailTrips(from, to, kind, at: at);
+}
+
 class FindDirectRides {
   final JourneyRepository repo;
   FindDirectRides(this.repo);
@@ -104,6 +115,54 @@ class RestoreTracking {
   final TrackingRepository repo;
   RestoreTracking(this.repo);
   Future<void> call() => repo.restore();
+}
+
+class StartTrip {
+  final LiveTripRepository repo;
+  StartTrip(this.repo);
+  Future<void> call(TripStart trip) => repo.start(trip);
+}
+
+class StopTrip {
+  final LiveTripRepository repo;
+  StopTrip(this.repo);
+  Future<void> call() => repo.stop();
+}
+
+class WatchTrip {
+  final LiveTripRepository repo;
+  WatchTrip(this.repo);
+  Stream<LiveTrip?> call() => repo.watch();
+  LiveTrip? get current => repo.current;
+  TripStart? get trip => repo.trip;
+  bool get timedOut => repo.timedOut;
+}
+
+class AnswerOnBus {
+  final LiveTripRepository repo;
+  AnswerOnBus(this.repo);
+  void call(bool yes) => repo.answerOnBus(yes);
+}
+
+class ChooseTripBus {
+  final LiveTripRepository repo;
+  ChooseTripBus(this.repo);
+  void call(String vehicleKey) => repo.choose(vehicleKey);
+}
+
+/// Once as the app opens, then each time it comes back to the front.
+class RestoreTrip {
+  final LiveTripRepository repo;
+  RestoreTrip(this.repo);
+  Future<void> call() => repo.restore();
+}
+
+class PhoneAccess {
+  final AccessRepository repo;
+  PhoneAccess(this.repo);
+  Future<Set<FailureKind>> missing() => repo.missing();
+  bool get liveDown => repo.liveDown;
+  Future<void> openSettings() => repo.openSettings();
 }
 
 class GetCurrentLocation {

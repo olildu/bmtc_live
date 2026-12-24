@@ -2,9 +2,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/logic/live_logic.dart';
 import '../kit/icons.dart';
+import '../kit/problem.dart';
 import '../kit/sprites.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
@@ -14,16 +17,28 @@ import '../track_route/rail.dart';
 import 'metro_host.dart';
 import 'remind.dart';
 
+Widget _metroProblem(BuildContext context, Failure f, VoidCallback retry) => MapView(
+      scene: const MapScene(metro: true),
+      top: TopBar.back(context, children: const [Text('Metro', style: TextStyle(fontSize: 17))]),
+      header: const SizedBox.shrink(),
+      children: [Problem(f, what: 'Could not load metro times', onRetry: retry)],
+    );
+
 class StationView extends StatelessWidget {
   const StationView(this.id, {super.key, this.here});
   final String id;
   final LatLon? here;
 
   @override
-  Widget build(BuildContext context) => MetroHost(builder: (context, net, now) {
+  Widget build(BuildContext context) => MetroHost(problem: (f, retry) => _metroProblem(context, f, retry), builder: (context, net, now) {
         final st = net?.stations.where((s) => s.id == id).firstOrNull, me = here;
         if (net == null || st == null) {
-          return MapView(scene: const MapScene(metro: true), top: TopBar.back(context, children: const []), header: const SizedBox.shrink(), children: const [Loading()]);
+          return MapView(scene: const MapScene(metro: true), top: TopBar.back(context, children: const []), header: const SizedBox.shrink(), children: [
+            if (net == null)
+              const Loading()
+            else
+              Empty('Station not listed', 'It is not in the metro timetable.', actions: [BigButton('Back', onTap: sl<Nav>().back)]),
+          ]);
         }
         final d = net.departures(id, now);
         return MapView(
@@ -34,7 +49,7 @@ class StationView extends StatelessWidget {
           header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(st.name, style: T.title),
             Text(
-                '${me == null ? '' : '${minsOf((distanceM(me.lat, me.lon, st.lat, st.lon) * 1.3 / 80 * 60).round())} min walk. '}'
+                '${me == null ? '' : '${minsOf(walkSecs(me.lat, me.lon, st.lat, st.lon))} min walk. '}'
                 'Times are scheduled, not live.',
                 style: T.meta),
           ]),
@@ -49,7 +64,7 @@ class StationView extends StatelessWidget {
               ),
             const SizedBox(height: 12),
             () {
-              final walk = me == null ? 0 : (distanceM(me.lat, me.lon, st.lat, st.lon) * 1.3 / 80 * 60).round();
+              final walk = me == null ? 0 : walkSecs(me.lat, me.lon, st.lat, st.lon);
               // The first train there is still time to walk to and be reminded about.
               final next = [for (final x in net.departures(id, now.add(Duration(seconds: walk + 240)), n: 1)) ...x.times]..sort();
               return BigButton('Remind me for the next train',
@@ -75,6 +90,7 @@ class TrainView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MetroHost(
         every: const Duration(seconds: 5),
+        problem: (f, retry) => _metroProblem(context, f, retry),
         builder: (context, net, now) {
           final t = net?.train(id, now), me = here;
           if (t == null) {

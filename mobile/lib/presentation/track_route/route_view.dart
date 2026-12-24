@@ -2,13 +2,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/logic/plan_logic.dart';
 import '../../domain/logic/route_logic.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 import '../kit/icons.dart';
 import '../kit/motion.dart';
+import '../kit/problem.dart';
 import '../kit/sprites.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
@@ -56,18 +59,20 @@ class _RouteViewState extends State<RouteView> {
       if (back == null) return toast(context, 'No return route listed for $no');
       sl<Nav>().replace(RouteRef(back.id, no: no, to: back.to));
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) showFailure(context, Failure.from(e), what: 'Could not find the other direction');
     }
   }
 
   Future<VoidCallback?> _track(RouteState s, {String? key}) async {
     _riding = true;
     final err = await _cubit.track(vehicleKey: key, alertMins: sl<SavedCubit>().state.alertMins);
+    final no = routeNo(s.route!.name), done = err == null ? await trackedText(no) : '';
     if (!mounted) return null;
     return () {
       setState(() => _riding = false);
-      toast(context, err ?? "Tracking ${routeNo(s.route!.name)}. It's on your lock screen too.");
-      if (err == null) sl<Nav>().go(AppTab.tracking);
+      if (err != null) return showFailure(context, err, what: 'Could not track $no');
+      toast(context, done);
+      sl<Nav>().go(AppTab.tracking);
     };
   }
 
@@ -100,7 +105,7 @@ class _RouteViewState extends State<RouteView> {
           ]);
           if (r == null) {
             return MapView(scene: const MapScene(), top: top, header: const SizedBox.shrink(), children: [
-              if (s.error != null) Empty('Could not load this route', s.error!, actions: [BigButton('Try again', onTap: _cubit.load)]) else const Loading()
+              if (s.error != null) Problem(s.error!, what: 'Could not load this route', onRetry: _cubit.load) else const Loading()
             ]);
           }
           return _build(context, s, r, no, top);
@@ -247,6 +252,7 @@ class _RouteViewState extends State<RouteView> {
               )
             ]
           : [
+              if (liveDown) Notice(const Failure.of(FailureKind.liveDown)),
               if (silent > 0 && f == null)
                 Padding(
                     padding: const EdgeInsets.only(bottom: 4),

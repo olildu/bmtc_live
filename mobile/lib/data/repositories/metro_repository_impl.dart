@@ -20,7 +20,12 @@ class MetroRepositoryImpl implements MetroRepository {
   Future<MetroNetwork> load() {
     final net = _net ??= rootBundle
         .loadString('assets/metro.json')
-        .then((s) => MetroDto.fromJson(jsonDecode(s) as Map<String, dynamic>));
+        .then((s) => MetroDto.fromJson(jsonDecode(s) as Map<String, dynamic>))
+        .onError((Object e, StackTrace st) {
+      // So that the next call reads it again.
+      _net = null;
+      Error.throwWithStackTrace(e, st);
+    });
     if (!_refreshed) unawaited(_refresh());
     return net;
   }

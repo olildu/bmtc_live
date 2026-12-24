@@ -95,8 +95,8 @@ void main() {
       final c = TimetableCubit(routeNo: '1', to: ''), n = NightCubit();
       await c.load();
       await n.load();
-      expect((c.state.error, c.state.loading), ('No published times for 1', false));
-      expect((n.state.error, n.state.loading), ('offline', false));
+      expect((c.state.error?.message, c.state.loading), ('BMTC lists no times for 1.', false));
+      expect((n.state.error?.title, n.state.loading), ('Something went wrong', false));
       await c.close();
       await n.close();
     });

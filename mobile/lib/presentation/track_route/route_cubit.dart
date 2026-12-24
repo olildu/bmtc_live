@@ -30,7 +30,7 @@ class RouteState {
   });
 
   final bool loading;
-  final String? error;
+  final Failure? error;
   final RouteInfo? route;
 
   /// Every ID of this route number in this direction, [route]'s own first.
@@ -70,9 +70,11 @@ class RouteCubit extends Cubit<RouteState> {
   LatLon? _here;
   Stop? _yourStop;
   Future<void> _group = Future.value();
+  bool _loading = false;
 
   Future<void> load() async {
-    if (_route != null) return;
+    if (_route != null || _loading) return;
+    _loading = true;
     emit(RouteState(followKey: _follow));
     final locating = _locate();
     try {
@@ -86,7 +88,10 @@ class RouteCubit extends Cubit<RouteState> {
       _group = _loadGroup(route);
       await (_group, locating).wait;
     } catch (e) {
-      if (!isClosed) emit(RouteState(loading: false, error: '$e', followKey: _follow));
+      final f = Failure.from(e);
+      if (!isClosed) emit(RouteState(loading: false, error: f, followKey: _follow));
+    } finally {
+      _loading = false;
     }
   }
 
@@ -156,18 +161,20 @@ class RouteCubit extends Cubit<RouteState> {
     ));
   }
 
-  /// Follows [vehicleKey], else the followed bus, else the next one at your stop. Returns an error to show, or null.
-  Future<String?> track({String? vehicleKey, int alertMins = 5}) async {
+  /// Follows [vehicleKey], else the followed bus, else the next one at your stop. Returns what went wrong, or null.
+  Future<Failure?> track({String? vehicleKey, int alertMins = 5}) async {
     final route = _route;
-    if (route == null) return 'The route is still loading';
+    if (route == null) return const Failure.of(FailureKind.notNow, message: 'The route is still loading');
     try {
       // The tracker can only fall back to the IDs it is given.
       await _group;
       final stop = _yourStop;
-      if (stop == null) return 'Pick your stop';
+      if (stop == null) return const Failure.of(FailureKind.notNow, message: 'Pick your stop');
       final key = vehicleKey ?? _follow ?? state.arrivals.firstOrNull?.vehicleKey;
       final bus = _feed.buses[key];
-      if ((_index[bus?.nextStopId] ?? 0) > _index[stop.id]!) throw Failure('That bus has already passed ${stop.name}');
+      if ((_index[bus?.nextStopId] ?? 0) > _index[stop.id]!) {
+        return Failure.of(FailureKind.notNow, message: 'That bus has already passed ${stop.name}');
+      }
       await sl<TrackBus>()(TrackRequest(
         routeNo: routeNo(route.name),
         headsign: route.to,
@@ -179,7 +186,7 @@ class RouteCubit extends Cubit<RouteState> {
       ));
       return null;
     } catch (e) {
-      return '$e';
+      return Failure.from(e);
     }
   }
 

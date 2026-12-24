@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/entities/entities.dart';
+import '../domain/entities/live_trip.dart';
 import '../domain/entities/saved.dart';
 import '../domain/entities/timetable.dart';
 import '../presentation/nearby/nearby_page.dart';
@@ -9,6 +10,7 @@ import '../presentation/settings/settings_page.dart';
 import '../presentation/timetable/timetable_pages.dart';
 import '../presentation/track_route/route_search_page.dart';
 import '../presentation/tracking/tracking_page.dart';
+import 'error_scenes.dart';
 import 'fakes.dart';
 import 'scene_kit.dart';
 
@@ -73,7 +75,46 @@ SceneData _savedRoutes() {
   );
 }
 
+const _parts = [
+  TripPart(TripPartKind.walk, weight: .1),
+  TripPart(TripPartKind.bus, tag: 'Non-AC', weight: .45),
+  TripPart(TripPartKind.walk, weight: .1),
+  TripPart(TripPartKind.metro, tag: 'Yellow', weight: .25),
+  TripPart(TripPartKind.walk, weight: .1),
+];
+
+LiveTrip _bus(TripPhase phase, double position, String title, String subtitle, String big, String caption,
+        {TripTone tone = TripTone.live, bool live = true, String foot = '', TripTone? dot = TripTone.live, String arrival = 'Work 10:14',
+        bool asks = false, List<TripOption> options = const []}) =>
+    LiveTrip(phase: phase, badge: '500-D', badgeTag: 'Non-AC', badgeKind: TripPartKind.bus, title: title, subtitle: subtitle, big: big,
+        bigCaption: caption, tone: tone, parts: _parts, position: position, vehicle: TripPartKind.bus, vehicleLive: live, foot: foot,
+        footTone: dot, arrival: arrival, asks: asks, options: options, updatedAt: DateTime.now());
+
+TripOption _option(String no, String tag, int mins, int stops, {bool chosen = false, bool catchable = true}) => TripOption(
+    routeNo: no, serviceTag: tag, vehicleKey: no, vehicleReg: 'KA51AK7303', eta: DateTime.now().add(_mins(mins)), stopsAway: stops,
+    catchable: catchable, chosen: chosen);
+
+/// The Tracking tab with a trip running.
+Scene _trip(String name, LiveTrip Function() trip) => Scene(name,
+    setUp: () => useScene(SceneData(trip: trip())), build: (_) => const Scaffold(body: TrackingPage()), expect: trip().title);
+
 final scenes = <Scene>[
+  ...errorScenes,
+  _trip('trip_wait_options', () => _bus(TripPhase.waitBus, .9, 'Wait at Tin Factory', 'Towards Central Silk Board', '4 min', 'until bus',
+      foot: '2 stops away, live',
+      options: [
+        _option('500-D', 'Non-AC', 4, 2, chosen: true),
+        _option('V-500D', 'AC', 1, 1, catchable: false),
+        _option('500-CA', 'Non-AC', 9, 6),
+      ])),
+  _trip('trip_on_bus', () => _bus(TripPhase.onBus, 1.45, '9 stops to go', 'Get off at Central Silk Board', '20 min', 'to your stop',
+      foot: 'Next: Marathahalli Bridge')),
+  _trip('trip_ask', () => _bus(TripPhase.askOnBus, 1, 'Are you on the 500-D?', 'It just left Tin Factory', '', '', asks: true)),
+  _trip('trip_metro', () => LiveTrip(phase: TripPhase.onMetro, badge: 'Yellow', badgeTag: 'Yellow', badgeKind: TripPartKind.metro,
+      title: 'Get off at Electronic City', subtitle: '7 stops, due 10:09', big: '8 min', bigCaption: 'scheduled', parts: _parts, position: 3.5,
+      vehicle: TripPartKind.metro, foot: 'Then walk 5 min', arrival: 'Work 10:14', updatedAt: DateTime.now())),
+  _trip('trip_offline', () => _bus(TripPhase.offline, 1.6, 'Get off at Central Silk Board', 'Was due 9:46', 'Not live', 'since 9:31',
+      tone: TripTone.act, live: false, foot: "Updates when you're back online", dot: TripTone.act, arrival: 'Work ~10:14')),
   Scene('routes_saved',
       setUp: () => useScene(_savedRoutes()),
       build: (_) => const Scaffold(body: RoutesPage()),
@@ -84,7 +125,7 @@ final scenes = <Scene>[
       ]),
   Scene('onboarding', setUp: () => useScene(const SceneData(saved: Saved())), build: (_) => OnboardingPage(onDone: () {}), expect: 'See your bus move', steps: const [Do('Continue', see: 'Find buses near you')]),
   Scene('nearby_buses', setUp: () => useScene(_nearby(20)), build: (_) => const Scaffold(body: NearbyPage()), expect: 'Terminal 1', motion: SceneMotion.scroll, note: 'The page without the map behind it'),
-  Scene('nearby_no_location', setUp: () => useScene(const SceneData(here: null)), build: (_) => const Scaffold(body: NearbyPage()), expect: 'Location is off'),
+  Scene('nearby_no_location', setUp: () => useScene(const SceneData(here: null)), build: (_) => const Scaffold(body: NearbyPage()), expect: 'Could not find where you are'),
   Scene('tracking_two',
       setUp: () => useScene(SceneData(tracked: [_tracked('1', '201-A', BusStatus.approaching, mins: 7, stops: 4), _tracked('2', '500-D', BusStatus.noBus)])),
       build: (_) => const Scaffold(body: TrackingPage()),
@@ -107,7 +148,7 @@ final scenes = <Scene>[
   Scene('settings',
       setUp: () => useScene(const SceneData(saved: Saved(onboarded: true, home: Place(name: 'Cubbon Park', lat: 12.976, lon: 77.593)))),
       build: (_) => const SettingsPage(),
-      expect: 'Cubbon Park'),
+      expect: 'Bike or auto for part of a trip'),
   Scene('night_buses',
       setUp: () => useScene(SceneData(night: [
             for (var i = 0; i < 30; i++)

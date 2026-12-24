@@ -16,6 +16,18 @@ class OnboardingPage extends StatefulWidget {
 class _OnboardingPageState extends State<OnboardingPage> {
   int _page = 0;
 
+  /// The second button comes up under the first, so the rest of a double tap must not press it.
+  bool _settling = false;
+
+  Future<void> _next() async {
+    setState(() {
+      _page = 1;
+      _settling = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (mounted) setState(() => _settling = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final (title, body, button) = _page == 0
@@ -37,8 +49,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: RideButton(button,
-                livery: _page == 0 ? 'Non-AC' : 'Feeder', onRide: () async => () => _page == 0 ? setState(() => _page = 1) : widget.onDone()),
+            // The bus drives only through the last one, into the app.
+            child: _page == 0
+                ? BigButton(button, onTap: _next)
+                : AbsorbPointer(absorbing: _settling, child: RideButton(button, livery: 'Feeder', onRide: () async => widget.onDone)),
           ),
         ),
       ]),

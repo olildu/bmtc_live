@@ -1,12 +1,11 @@
 import '../../core/geo.dart';
+import '../../core/walking.dart';
 import '../entities/entities.dart';
 
 /// A city bus, stops and traffic included.
 const busMetresPerMin = 250;
 
-/// Straight line x1.3 at 80 m/min.
-int walkSecs(double lat1, double lon1, double lat2, double lon2) =>
-    (distanceM(lat1, lon1, lat2, lon2) * 1.3 / 80 * 60).round();
+int walkSecs(double lat1, double lon1, double lat2, double lon2) => walkTime(distanceM(lat1, lon1, lat2, lon2));
 
 /// A vehicle can be listed under several IDs of a route, frozen on one and reporting on another: the newest wins.
 Map<String, LiveBus> newestBuses(Iterable<Map<String, LiveBus>> byRoute) {

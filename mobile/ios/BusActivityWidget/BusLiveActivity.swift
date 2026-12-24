@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-private enum Palette {
+enum Palette {
     static let bg = Color(red: 0.055, green: 0.055, blue: 0.055)
     static let text = Color(red: 0.933, green: 0.941, blue: 0.953)
     static let muted = Color(red: 0.573, green: 0.596, blue: 0.643)
@@ -188,7 +188,7 @@ struct EtaView: View {
                     .foregroundStyle(Palette.warn)
                     .lineLimit(1)
                 if let eta = state.etaDate {
-                    Text("was due \(eta, style: .time)")
+                    Text("was due \(bengaluruTime(eta))")
                         .font(.system(size: size * 0.4, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
@@ -198,7 +198,7 @@ struct EtaView: View {
                     .foregroundStyle(Palette.live)
                     .lineLimit(1)
                 if let eta = state.etaDate {
-                    Text("at \(eta, style: .time)")
+                    Text("at \(bengaluruTime(eta))")
                         .font(.system(size: size * 0.4, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
@@ -213,7 +213,7 @@ struct EtaView: View {
                 Text("Departed")
                     .font(.system(size: size * 0.8, weight: .bold))
                     .foregroundStyle(Palette.muted)
-                Text("\(state.updatedAt, style: .time)")
+                Text("\(bengaluruTime(state.updatedAt))")
                     .font(.system(size: size * 0.4, weight: .medium))
                     .foregroundStyle(Palette.faint)
             case .noBus:
@@ -261,7 +261,7 @@ struct LiveStamp: View {
                 .frame(width: 6, height: 6)
             Group {
                 if stale {
-                    Text("Updated \(state.updatedAt, style: .time)")
+                    Text("Updated \(bengaluruTime(state.updatedAt))")
                 } else if state.status == .noBus {
                     Text("Checked \(state.updatedAt, style: .relative) ago")
                 } else {
@@ -277,12 +277,34 @@ struct LiveStamp: View {
 }
 
 /// The app's pixel bus, one square per character.
-private let busRows = [
+let busRows = [
     ".BBBBBBBBBBBBBBBBBBBBBBBB.", "BBBBBBBBBBBBBBBBBBBBYYYYBB", "BWWWBWWWBWWWBWWWBWWWBWWWBB",
     "BWWWBWWWBWWWBWWWBWWWBWWWWB", "BWWWBWWWBWWWBWWWBWWWBWWWWB", "BBBBBBBBBBBBBBBBBBBBBBBBBB",
     "SSSSSSSSSSSSSSSSSSSSSSSSSS", "BBBBBBBBBBBBBBBBBBBBBBBBBB", "RBBBBBbBBBBBBBBBBBBbBBBBBL",
     "bbOOObbbbbbbbbbbbbbOOObbbb", "..KMMK.............KMMK...", "...KK...............KK....",
 ]
+
+func drawPixels(_ rows: [String], tint: Color, scale: CGFloat, in ctx: GraphicsContext) {
+    for (y, row) in rows.enumerated() {
+        for (x, c) in row.enumerated() {
+            let color: Color
+            switch c {
+            case "B": color = tint
+            case "b": color = tint.opacity(0.7)
+            case "W", "L": color = Color(red: 1, green: 0.914, blue: 0.639)
+            case "Y": color = Color(red: 0.941, green: 0.788, blue: 0.227)
+            case "S": color = Color(red: 0.788, green: 0.839, blue: 1)
+            case "R": color = Color(red: 1, green: 0.353, blue: 0.353)
+            case "M": color = Color(white: 0.6)
+            case "O", "K": color = Color(white: 0.2)
+            default: continue
+            }
+            // A hair wider than a pixel, so no seams show between squares.
+            let r = CGRect(x: CGFloat(x) * scale, y: CGFloat(y) * scale, width: scale + 0.3, height: scale + 0.3)
+            ctx.fill(Path(r), with: .color(color))
+        }
+    }
+}
 
 struct PixelBus: View {
     let tint: Color
@@ -290,25 +312,7 @@ struct PixelBus: View {
 
     var body: some View {
         Canvas { ctx, _ in
-            for (y, row) in busRows.enumerated() {
-                for (x, c) in row.enumerated() {
-                    let color: Color
-                    switch c {
-                    case "B": color = tint
-                    case "b": color = tint.opacity(0.7)
-                    case "W", "L": color = Color(red: 1, green: 0.914, blue: 0.639)
-                    case "Y": color = Color(red: 0.941, green: 0.788, blue: 0.227)
-                    case "S": color = Color(red: 0.788, green: 0.839, blue: 1)
-                    case "R": color = Color(red: 1, green: 0.353, blue: 0.353)
-                    case "M": color = Color(white: 0.6)
-                    case "O", "K": color = Color(white: 0.2)
-                    default: continue
-                    }
-                    // A hair wider than a pixel, so no seams show between squares.
-                    let r = CGRect(x: CGFloat(x) * scale, y: CGFloat(y) * scale, width: scale + 0.3, height: scale + 0.3)
-                    ctx.fill(Path(r), with: .color(color))
-                }
-            }
+            drawPixels(busRows, tint: tint, scale: scale, in: ctx)
         }
         .frame(width: 26 * scale, height: 12 * scale)
     }

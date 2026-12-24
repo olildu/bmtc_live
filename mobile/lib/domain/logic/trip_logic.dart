@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../core/ist.dart';
+import '../../core/walking.dart';
 import '../entities/entities.dart';
 import '../entities/journey.dart';
 import '../entities/metro.dart';
@@ -14,6 +15,20 @@ const unseenBusWait = Duration(minutes: 10);
 
 /// Nobody changes buses to wait longer than this for the next one in the timetable.
 const maxBusWait = Duration(hours: 2);
+
+/// The latest that a bus is worth waiting for at a change.
+const maxChangeWait = Duration(minutes: 90);
+
+/// From when a second bus can be counted on for somebody at its stop at [there], as the planner has it.
+DateTime changeReady(DateTime there) => there.add(Duration(seconds: changeSecsAt(there.difference(istMidnight(there)).inSeconds)));
+
+/// "Leave now" for a bus comes this many seconds before the last moment, for a slower walk or a bus that runs early.
+const leaveSpare = 120;
+
+extension JourneyLeave on Journey {
+  /// When to say it is time to go, as the live trip does. [leaveIn] is the last moment; trains have their own spare.
+  int? get goIn => leaveIn == null || segs.first is! BusSeg ? leaveIn : math.max(0, leaveIn! - leaveSpare);
+}
 
 /// The same, when leaving later and the planner's times don't fit.
 const laterBusWait = Duration(minutes: 8);
@@ -36,6 +51,8 @@ extension JourneyKind on Journey {
 
   /// The same for two journeys on the same rides, whatever plan they came from.
   String get signature => [
+        if (hailStart != null) 'hail>',
+        if (hailEnd != null) '>hail',
         for (final s in segs)
           switch (s) {
             BusSeg(:final option) => '${option.ride.routeNo}@${option.ride.board.id}>${option.ride.alight.id}',
@@ -151,10 +168,12 @@ Journey? scorePlan(
   final live = set.difference(now) <= liveHorizon;
   var at = set, lat = from.lat, lon = from.lon, walkStart = 0, noBus = false;
   int? leaveIn;
+  num? fare = 0;
   for (final (i, l) in plan.legs.indexed) {
     switch (l) {
       case PlanBus(:final ride):
-        final walk = walkSecs(lat, lon, l.fromLat, l.fromLon);
+        fare = fare == null || ride.fare == null ? null : fare + ride.fare!;
+        final walk = i == 0 && plan.hailStart != null ? plan.hailStart!.secs : walkSecs(lat, lon, l.fromLat, l.fromLon);
         if (i == 0) walkStart = walk;
         at = at.add(Duration(seconds: walk));
         final ready = at.difference(now).inSeconds, coming = live ? arrivals(ride) : const <Arrival>[];
@@ -173,9 +192,9 @@ Journey? scorePlan(
           arr = l.arr!;
         } else if (i == 0 && start == null
             ? null
-            : nextTimetabled(timetable?.call(ride) ?? const [], at, missedAt: missed == null ? null : now.add(Duration(seconds: missed.eta)))
+            : nextTimetabled(timetable?.call(ride) ?? const [], i == 0 ? at : changeReady(at), missedAt: missed == null ? null : now.add(Duration(seconds: missed.eta)))
             case (final d, final secs)?) {
-          if (d.difference(at) > maxBusWait) return null;
+          if (d.difference(at) > (i == 0 ? maxBusWait : maxChangeWait)) return null;
           dep = timetabled = d;
           arr = d.add(Duration(seconds: secs));
         } else {
@@ -200,7 +219,7 @@ Journey? scorePlan(
         final a = net?.near(l.fromLat, l.fromLon, within: _sameStation).firstOrNull?.station;
         final b = net?.near(l.toLat, l.toLon, within: _sameStation).firstOrNull?.station;
         if (net == null || a == null || b == null || a.id == b.id) return null;
-        final walk = walkSecs(lat, lon, a.lat, a.lon);
+        final walk = i == 0 && plan.hailStart != null ? plan.hailStart!.secs : walkSecs(lat, lon, a.lat, a.lon);
         if (i == 0) walkStart = walk;
         at = at.add(Duration(seconds: walk));
         final t = tripSoon(net, a.id, b.id, at);
@@ -209,12 +228,17 @@ Journey? scorePlan(
         for (final (k, leg) in t.legs.indexed) {
           segs.add(MetroSeg(leg: leg, walkBefore: k == 0 ? walk : 0));
         }
+        fare = fare == null || t.fare == null ? null : fare + t.fare!;
         at = t.legs.last.arr;
         (lat, lon) = (b.lat, b.lon);
     }
   }
   if (segs.isEmpty) return null;
-  final walkEnd = plan.remainingM != null ? 0 : walkSecs(lat, lon, to.lat, to.lon);
+  final hails = [?plan.hailStart, ?plan.hailEnd];
+  final walkEnd = plan.remainingM != null ? 0 : plan.hailEnd?.secs ?? walkSecs(lat, lon, to.lat, to.lon);
+  for (final h in hails) {
+    fare = fare == null ? null : fare + h.fare;
+  }
   return Journey(
     key: plan.key,
     segs: segs,
@@ -222,8 +246,11 @@ Journey? scorePlan(
     walkEnd: walkEnd,
     leaveIn: noBus ? null : leaveIn,
     arriveAt: noBus ? null : at.add(Duration(seconds: walkEnd)),
-    fare: plan.fare,
+    fare: plan.fare ?? fare,
+    fareAbout: hails.isNotEmpty || plan.fare == null && plan.rides.any((r) => r.fareAbout),
     remainingM: plan.remainingM,
+    hailStart: plan.hailStart,
+    hailEnd: plan.hailEnd,
   );
 }
 

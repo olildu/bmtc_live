@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/hail.dart';
 import '../../domain/entities/saved.dart';
 import '../../domain/repositories/saved_repository.dart';
 
@@ -27,6 +28,13 @@ class SavedRepositoryImpl implements SavedRepository {
         includeMetro: j['includeMetro'] as bool? ?? blank.includeMetro,
         includeTwoBus: j['includeTwoBus'] as bool? ?? blank.includeTwoBus,
         onboarded: j['onboarded'] as bool? ?? blank.onboarded,
+        planner: TripPlanner.values.asNameMap()[j['planner']] ?? blank.planner,
+        walkSpeed: WalkSpeed.values.asNameMap()[j['walkSpeed']] ?? blank.walkSpeed,
+        hail: HailKind.values.asNameMap()[j['hail']] ?? blank.hail,
+        hailPrices: {
+          for (final e in (j['hailPrices'] as Map? ?? const {}).entries)
+            ?HailKind.values.asNameMap()[e.key]: [for (final v in e.value as List) (v as num).toDouble()],
+        },
       );
     } catch (_) {
       // The app must start even when what it saved can't be read.
@@ -49,6 +57,10 @@ class SavedRepositoryImpl implements SavedRepository {
           'includeMetro': s.includeMetro,
           'includeTwoBus': s.includeTwoBus,
           'onboarded': s.onboarded,
+          'planner': s.planner.name,
+          'walkSpeed': s.walkSpeed.name,
+          'hail': s.hail.name,
+          'hailPrices': {for (final e in s.hailPrices.entries) e.key.name: e.value},
         }));
   }
 

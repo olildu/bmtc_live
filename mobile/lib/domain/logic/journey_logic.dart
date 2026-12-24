@@ -1,3 +1,4 @@
+import '../../core/walking.dart';
 import '../entities/entities.dart';
 import '../entities/journey.dart';
 import '../entities/metro.dart';
@@ -19,6 +20,7 @@ Journey busJourney(RideOption o, DateTime now) {
     leaveIn: o.leaveIn,
     arriveAt: o.arriveAt,
     fare: o.ride.fare,
+    fareAbout: o.ride.fareAbout,
   );
 }
 
@@ -85,6 +87,7 @@ List<Journey> busMetroJourneys(
         leaveIn: option.leaveIn,
         arriveAt: option.arriveAt == null ? null : t.legs.last.arr.add(Duration(seconds: walk)),
         fare: busFare == null || metroFare == null ? null : busFare + metroFare,
+        fareAbout: r.fareAbout,
       ));
     }
   }
@@ -122,7 +125,7 @@ List<Journey> buildJourneys({
 }) {
   bool near(RideOption o) => o.ride.walkStart <= walkMaxMins * 60;
   // Stations are sparser than stops, so a walk to one can be 400 m longer.
-  bool close(Journey j) => j.walkStart <= walkMaxMins * 60 + (j.segs.first is MetroSeg ? 400 * 1.3 / 80 * 60 : 0);
+  bool close(Journey j) => j.walkStart <= walkMaxMins * 60 + (j.segs.first is MetroSeg ? walkTime(400) : 0);
   return dedupe(sortJourneys([
     for (final o in rides) if (near(o)) busJourney(o, now),
     if (net != null) ...metroJourneys(net, from, to, walkMaxMins, start ?? now, now),

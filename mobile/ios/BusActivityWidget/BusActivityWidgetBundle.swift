@@ -5,5 +5,6 @@ import WidgetKit
 struct BusActivityWidgetBundle: WidgetBundle {
     var body: some Widget {
         BusLiveActivity()
+        TripLiveActivity()
     }
 }

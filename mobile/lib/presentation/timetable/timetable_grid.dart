@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import 'timetable_cubits.dart';
 
@@ -12,7 +13,7 @@ class TimetableGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocBuilder<TimetableCubit, TimetableState>(builder: (context, s) {
         if (s.loading) return const Loading(rows: 4);
-        if (s.error != null) return Empty('Could not load the timetable', s.error!, actions: [BigButton('Try again', onTap: context.read<TimetableCubit>().load)]);
+        if (s.error != null) return Problem(s.error!, what: 'Could not load the timetable', onRetry: context.read<TimetableCubit>().load);
         if (s.times.isEmpty) return const Empty('No published times', 'BMTC lists no times for this route at your stop.');
         final hours = <String, List<int>>{};
         for (final (i, t) in s.times.indexed) {

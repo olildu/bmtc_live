@@ -12,6 +12,7 @@ import 'package:bmtc_live/domain/repositories/location_repository.dart';
 import 'package:bmtc_live/domain/repositories/route_repository.dart';
 import 'package:bmtc_live/domain/repositories/tracking_repository.dart';
 import 'package:bmtc_live/domain/usecases/usecases.dart';
+import 'package:flutter/services.dart';
 
 class FakeLive implements LiveRepository {
   final _out = StreamController<String>.broadcast(sync: true);
@@ -52,11 +53,13 @@ class FakeRoutes implements RouteRepository {
   final routes = <String, RouteInfo>{};
   List<String> ids = const [];
   final nearbyCalls = <LatLon>[];
+  Object? fails;
   List<(String, String)> pairs = const [];
 
   @override
   Future<List<NearbyRoute>> nearby(double lat, double lon) async {
     nearbyCalls.add((lat: lat, lon: lon));
+    if (fails case final e?) throw e;
     return near;
   }
 
@@ -140,9 +143,12 @@ class FakeTracking implements TrackingRepository {
 
 class FakeActivities implements LiveActivityGateway {
   final ended = <String>[];
+
+  /// Live Activities are switched off.
+  bool off = false;
   @override
   Future<String?> start({required String routeNo, required String headsign, required String boardStopName,
-          required String serviceTag, required BusState state}) async => 'activity';
+          required String serviceTag, required BusState state}) async => off ? throw PlatformException(code: 'start_failed') : 'activity';
   @override
   Future<void> update(String activityId, BusState s) async {}
   @override

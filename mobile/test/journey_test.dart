@@ -204,7 +204,7 @@ void main() {
       final both = c.state.journeys.firstWhere((j) => j.segs.length > 1 && j.bus != null);
       expect((both.scheduled, both.arriveAt != null), (true, true));
       expect(c.state.journeys.every((j) => j.leaveIn! >= noon.difference(now).inSeconds), isTrue);
-      expect(await c.track(option: j.bus), contains('timetable'));
+      expect((await c.track(option: j.bus))?.message, contains('timetable'));
       expect(f.tracking.requests, isEmpty);
       expect(repo.ends.length, 2);
 

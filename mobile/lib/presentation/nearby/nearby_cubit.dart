@@ -4,11 +4,13 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, im
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/logic/live_logic.dart';
 import '../../domain/logic/nearby_logic.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 import '../live_feed.dart';
 
 const _reloadAfterM = 400.0;
@@ -29,7 +31,11 @@ class NearbyState {
   });
 
   final bool loading;
-  final String? error;
+
+  /// With [rows], they are the ones from before.
+  final Failure? error;
+
+  /// [error] says why.
   final bool noLocation;
 
   /// The user's position, if known.
@@ -61,18 +67,42 @@ class NearbyCubit extends Cubit<NearbyState> {
   bool _isArea = false, _loaded = false, _loading = false, _locating = false, _moving = false;
   Timer? _locate;
   int _seq = 0;
+  Failure? _error;
+
+  /// The area last asked for, null for around the user.
+  LatLon? _asked;
+
+  /// The call of [load] that is still running, and its [_seq].
+  (int, Future<void>)? _running;
 
   /// Around the user. Also the way back from [loadAround].
-  Future<void> load() async {
-    final seq = ++_seq;
+  Future<void> load() {
+    if (_running case (final seq, final f) when seq == _seq) return f;
+    final seq = ++_seq, f = _load(seq);
+    _running = (seq, f);
+    return f.whenComplete(() {
+      if (_running?.$1 == seq) _running = null;
+    });
+  }
+
+  /// What failed, once more.
+  Future<void> retry() {
+    final at = _asked;
+    return at == null ? load() : loadAround(at.lat, at.lon);
+  }
+
+  Future<void> _load(int seq) async {
+    _asked = null;
     _moving = false;
     _emitLoading();
     final here = await _position() ?? _here;
     if (isClosed || seq != _seq) return;
     _locate ??= Timer.periodic(_locateEvery, (_) => _poll());
     if (here == null) {
+      final why = await locationFailure();
+      if (isClosed || seq != _seq) return;
       _reset();
-      emit(const NearbyState(noLocation: true));
+      emit(NearbyState(noLocation: true, error: why));
       return;
     }
     _here = here;
@@ -81,6 +111,8 @@ class NearbyCubit extends Cubit<NearbyState> {
 
   /// "Search this area": the same rows around any point, also without location.
   Future<void> loadAround(double lat, double lon) {
+    if (_loading && _asked == (lat: lat, lon: lon)) return Future.value();
+    _asked = (lat: lat, lon: lon);
     _moving = false;
     _emitLoading();
     return _fetch((lat: lat, lon: lon), isArea: true, seq: ++_seq);
@@ -116,6 +148,7 @@ class NearbyCubit extends Cubit<NearbyState> {
       _isArea = isArea;
       _loaded = true;
       _loading = false;
+      _error = null;
       final ids = {for (final g in _groups) ...g.routeIds};
       _feed.sync(routes: ids, etas: {
         for (final g in _groups)
@@ -123,10 +156,16 @@ class NearbyCubit extends Cubit<NearbyState> {
       });
       _publish();
     } catch (e) {
+      final f = Failure.from(e);
       // A reload while moving keeps the rows it has; the next position tries again.
       if (isClosed || seq != _seq || quiet) return;
+      if (_groups.isNotEmpty) {
+        _loading = false;
+        _error = f;
+        return _publish();
+      }
       _reset();
-      emit(NearbyState(error: '$e', here: _here, center: at, isArea: isArea));
+      emit(NearbyState(error: f, here: _here, center: at, isArea: isArea));
     }
   }
 
@@ -157,6 +196,7 @@ class NearbyCubit extends Cubit<NearbyState> {
 
   void _emitLoading() {
     _loading = true;
+    _error = null;
     emit(NearbyState(
         loading: true,
         here: _here,
@@ -183,6 +223,7 @@ class NearbyCubit extends Cubit<NearbyState> {
     }
     emit(NearbyState(
       loading: _loading,
+      error: _error,
       here: _here,
       center: at,
       isArea: _isArea,
@@ -192,8 +233,8 @@ class NearbyCubit extends Cubit<NearbyState> {
     ));
   }
 
-  /// Follows [arrival], or the first bus of the row that can be caught. Returns an error to show, or null.
-  Future<String?> track(NearbyRow row, {Arrival? arrival, int alertMins = 5}) async {
+  /// Follows [arrival], or the first bus of the row that can be caught. Returns what went wrong, or null.
+  Future<Failure?> track(NearbyRow row, {Arrival? arrival, int alertMins = 5}) async {
     try {
       await sl<TrackBus>()(TrackRequest(
         routeNo: row.routeNo,
@@ -206,7 +247,7 @@ class NearbyCubit extends Cubit<NearbyState> {
       ));
       return null;
     } catch (e) {
-      return '$e';
+      return Failure.from(e);
     }
   }
 

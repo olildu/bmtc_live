@@ -30,10 +30,10 @@ class JourneyRepositoryImpl implements JourneyRepository {
     final http.Response res;
     try {
       res = await api.client.get(uri, headers: _client).timeout(const Duration(seconds: 10));
-    } catch (_) {
-      throw const Failure('Could not search places. Check your connection.');
+    } catch (e) {
+      throw Failure.from(e);
     }
-    if (res.statusCode != 200) throw Failure('Place search failed (${res.statusCode})');
+    if (res.statusCode != 200) throw Failure('place search ${res.statusCode}', kind: FailureKind.server)..log();
     final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     final out = <Place>[];
     for (final f in j['features'] as List? ?? const []) {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/failure.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/logic/live_logic.dart';
 import '../../domain/repositories/live_activity_gateway.dart';
@@ -60,7 +61,7 @@ class TrackingRepositoryImpl implements TrackingRepository {
   Future<TrackedBus> _start(TrackRequest r, {required String id, DateTime? startedAt}) async {
     if (!_permsAsked) {
       _permsAsked = true;
-      await notifications.requestPermission();
+      await _quietly(notifications.requestPermission);
     }
     final bus = TrackedBus(
       id: id,
@@ -86,7 +87,7 @@ class TrackingRepositoryImpl implements TrackingRepository {
   Future<void> untrack(String id) async {
     final s = _sessions.remove(id);
     if (s == null) return;
-    await s.stop(endActivity: true);
+    await _quietly(() => s.stop(endActivity: true));
     _emit();
     await _persist();
     if (_sessions.isEmpty) await location.stopBackground();
@@ -167,6 +168,15 @@ class TrackingRepositoryImpl implements TrackingRepository {
   }
 }
 
+Future<T?> _quietly<T>(Future<T?> Function() f) async {
+  try {
+    return await f();
+  } catch (e) {
+    Failure.from(e);
+    return null;
+  }
+}
+
 class _Session {
   final TrackingRepositoryImpl repo;
   final TrackRequest req;
@@ -203,17 +213,18 @@ class _Session {
     _tick = Timer.periodic(const Duration(seconds: 5), (_) => _evaluate());
     _loadStops();
     final first = bus.state;
-    final activity = await repo.activities.start(
-      routeNo: req.routeNo,
-      headsign: req.headsign,
-      boardStopName: req.boardStop.name,
-      serviceTag: req.serviceTag,
-      state: first,
-    );
+    // Refused when Live Activities are off. The bus is still tracked in the app.
+    final activity = await _quietly(() => repo.activities.start(
+          routeNo: req.routeNo,
+          headsign: req.headsign,
+          boardStopName: req.boardStop.name,
+          serviceTag: req.serviceTag,
+          state: first,
+        ));
     bus.activityId = activity;
     if (_done) {
       // Untracked or departed while iOS was starting the activity.
-      if (activity != null) await repo.activities.end(activity, finalState: bus.state);
+      if (activity != null) await _quietly(() => repo.activities.end(activity, finalState: bus.state));
       return;
     }
     _pushed = first;
@@ -305,7 +316,7 @@ class _Session {
     _done = true;
     _cancel();
     final id = bus.activityId;
-    if (id != null) repo.activities.end(id, finalState: bus.state);
+    if (id != null) repo.activities.end(id, finalState: bus.state).ignore();
     Timer(_keepDeparted, () => repo._finished(this));
     repo._persist();
   }

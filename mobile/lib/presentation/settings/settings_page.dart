@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/hail.dart';
 import '../../domain/entities/saved.dart';
 import '../kit/icons.dart';
 import '../kit/widgets.dart';
@@ -72,6 +73,53 @@ class SettingsPage extends StatelessWidget {
               plan.setWalkMax(v);
             },
           ),
+          const SizedBox(height: 14),
+          const Text('Walking speed', style: T.meta),
+          const SizedBox(height: 8),
+          Segments(
+            items: const {WalkSpeed.slow: 'Slow', WalkSpeed.normal: 'Normal', WalkSpeed.fast: 'Fast'},
+            value: s.walkSpeed,
+            onChanged: (v) {
+              if (v == s.walkSpeed) return;
+              c.setWalkSpeed(v);
+              plan.plan();
+            },
+          ),
+          const SizedBox(height: 8),
+          const Text('Sets walking times and when to tell you to leave.', style: T.meta),
+          const SizedBox(height: 14),
+          const Text('Bike or auto for part of a trip', style: T.meta),
+          const SizedBox(height: 8),
+          Segments(
+            items: const {HailKind.off: 'Off', HailKind.bike: 'Bike', HailKind.auto: 'Auto'},
+            value: s.hail,
+            onChanged: (v) {
+              if (v == s.hail) return;
+              c.setHail(v);
+              plan.setHail(v);
+            },
+          ),
+          const SizedBox(height: 8),
+          const Text('Shown when it gets you there at least 8 min sooner. Prices are estimates.', style: T.meta),
+          const SizedBox(height: 14),
+          const Text('Trip planner', style: T.meta),
+          const SizedBox(height: 8),
+          Segments(
+            items: const {TripPlanner.own: 'BMTC timetable', TripPlanner.chalo: 'Chalo'},
+            value: s.planner,
+            onChanged: (v) {
+              if (v == s.planner) return;
+              c.setPlanner(v);
+              plan.plan();
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+              switch (s.planner) {
+                TripPlanner.own => 'Works offline with public timetables. Asks Chalo for a missing fare',
+                TripPlanner.chalo => "Uses Chalo's planner",
+              },
+              style: T.meta),
           const Section('Saved places'),
           place('home', 'Home', s.home, c.setHome, first: true),
           place('work', 'Work', s.work, c.setWork),

@@ -68,6 +68,7 @@ flutter:
 
   assets:
     - assets/metro.json
+    - assets/timetable.json.gz
 
   fonts:
     - family: Geist

@@ -1,9 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/geo.dart';
+import '../../core/failure.dart';
+import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/logic/live_logic.dart';
+import '../access.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../map/map_scene.dart';
 import 'nearby_cubit.dart';
@@ -41,13 +44,13 @@ class StopView extends StatelessWidget {
           header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(stop.name, style: T.title),
             Row(children: [
-              const LiveDot(),
+              LiveDot(live: s.error == null && !liveDown),
               Expanded(
                 child: Text(
                     [
                       if (me != null) '${minsOf(walkSecs(me.lat, me.lon, stop.lat, stop.lon))} min walk',
                       if (rows.isNotEmpty) '${rows.length} ${rows.length == 1 ? 'route stops' : 'routes stop'} here',
-                      if (me == null && rows.isEmpty) 'Live',
+                      if (s.error != null || liveDown) 'Not live right now' else if (me == null && rows.isEmpty) 'Live',
                     ].join(', '),
                     style: T.meta),
               ),
@@ -56,9 +59,10 @@ class StopView extends StatelessWidget {
           children: [
             if (s.loading && all.isEmpty)
               const Loading()
-            else if (s.error != null)
-              Empty('Could not load this stop', s.error!,
-                  actions: [BigButton('Try again', onTap: () => context.read<NearbyCubit>().loadAround(stop.lat, stop.lon))])
+            else if (s.error != null && all.isEmpty)
+              Problem(s.error!, what: 'Could not load this stop', onRetry: context.read<NearbyCubit>().retry)
+            else if (all.isEmpty && liveDown)
+              Problem(const Failure.of(FailureKind.liveDown), onRetry: context.read<NearbyCubit>().retry)
             else if (all.isEmpty)
               const Empty('Nothing coming', 'No live bus is heading to this stop right now.'),
             for (final (i, e) in all.indexed)
@@ -67,7 +71,7 @@ class StopView extends StatelessWidget {
                 leading: RouteTag.bus(e.r.routeNo, tags: e.r.tags),
                 title: e.r.headsign,
                 sub: e.a.bus?.vNo,
-                trailing: EtaText(e.a.eta),
+                trailing: EtaText(e.a.eta, color: s.error == null && !liveDown ? AppColors.live : AppColors.muted),
                 onTap: () => openRow(e.r, e.a),
               ),
           ],

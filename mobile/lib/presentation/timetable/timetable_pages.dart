@@ -1,9 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
 import '../kit/icons.dart';
+import '../kit/problem.dart';
 import '../kit/widgets.dart';
 import '../search/place_search_page.dart';
 import 'timetable_cubits.dart';
@@ -21,7 +23,8 @@ class NightPage extends StatelessWidget {
                 child: Text("Scheduled between 23:00 and 04:00. Late city buses are listed but often don't run.", style: T.meta)),
             children: [
               if (s.loading) const Loading(),
-              if (s.error != null) Empty('Could not load night buses', s.error!, actions: [BigButton('Try again', onTap: context.read<NightCubit>().load)]),
+              if (s.error != null) Problem(s.error!, what: 'Could not load night buses', onRetry: context.read<NightCubit>().load),
+              if (!s.loading && s.error == null && s.buses.isEmpty) const Empty('No night buses listed', 'BMTC lists none right now.'),
               for (final (kind, name) in const [('airport', 'Airport, all night'), ('city', 'City'), ('depot', 'Depot runs')])
                 if (s.buses.any((b) => b.kind == kind)) ...[
                   Section(name),
@@ -80,7 +83,17 @@ class BetweenPage extends StatelessWidget {
               else if (s.loading)
                 const Loading()
               else if (s.error != null)
-                Empty('Could not load times', s.error!, actions: [BigButton('Try again', onTap: () => c.setTo(s.to!))])
+                Problem(s.error!,
+                    what: 'Could not load times',
+                    body: s.error!.fix == Fix.settings ? 'Turn it on in Settings, or choose where you are starting from.' : null,
+                    more: [
+                      if (s.from == null && (s.error!.fix == Fix.settings || s.error!.kind == FailureKind.locationUnknown))
+                        BigButton('Choose a start', quiet: s.error!.fix == Fix.settings, onTap: () async {
+                          final p = await pickPlace(context, 'From where?');
+                          if (p != null) c.setFrom(p.place);
+                        }),
+                    ],
+                    onRetry: () => c.setTo(s.to!))
               else if (s.buses.isEmpty)
                 const Empty('No direct bus', 'No single bus links these two places.'),
               if (!s.loading)

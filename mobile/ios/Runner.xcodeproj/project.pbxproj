@@ -23,6 +23,14 @@
 		AC030378A4BFE240795A8606 /* BusActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 918C5FFD0B0A292E9CBA1BA8 /* BusActivityAttributes.swift */; };
 		E1045C63C5BF062D6E60EAAE /* BusActivityWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6988D7CAD12987AFC220FEE7 /* BusActivityWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FBE8025EA517AD144DC1B585 /* BusActivityWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF3B2498034C13AB9473F2CE /* BusActivityWidgetBundle.swift */; };
+		62831AA3CB7F74E58B225384 /* TripActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97299B7138E462D56B760388 /* TripActivityAttributes.swift */; };
+		F8C3D32580714E4C8EFDC17C /* TripActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97299B7138E462D56B760388 /* TripActivityAttributes.swift */; };
+		F42D8B8DA905718B9881F4ED /* TripCardIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46079DD3CE3FDCF8ACEDA9BF /* TripCardIntent.swift */; };
+		B525E4515AFA3571C003D82E /* TripCardIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46079DD3CE3FDCF8ACEDA9BF /* TripCardIntent.swift */; };
+		46A61110FF0C001C76C3D685 /* TripLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 133FFCA50D7410503E2AE88D /* TripLiveActivity.swift */; };
+		D38D3727F27CDBA2E606BCDA /* TripActivityChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945006A368D49C8499D6970C /* TripActivityChannel.swift */; };
+		A71C0F2E5B8D4E6390C1D201 /* LocationChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C0F2E5B8D4E6390C1D202 /* LocationChannel.swift */; };
+		AB1C0F2E5B8D4E6390C1D27E /* RapidoPrices.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C0F2E5B8D4E6390C1D27F /* RapidoPrices.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -92,6 +100,12 @@
 		D364AC312E110619FA16698E /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D38D0EA14DCE7CDC09E0EEE2 /* BusActivityWidget.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = BusActivityWidget.xcconfig; sourceTree = "<group>"; };
 		FF3B2498034C13AB9473F2CE /* BusActivityWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BusActivityWidgetBundle.swift; sourceTree = "<group>"; };
+		97299B7138E462D56B760388 /* TripActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TripActivityAttributes.swift; sourceTree = "<group>"; };
+		46079DD3CE3FDCF8ACEDA9BF /* TripCardIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TripCardIntent.swift; sourceTree = "<group>"; };
+		133FFCA50D7410503E2AE88D /* TripLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TripLiveActivity.swift; sourceTree = "<group>"; };
+		945006A368D49C8499D6970C /* TripActivityChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TripActivityChannel.swift; sourceTree = "<group>"; };
+		A71C0F2E5B8D4E6390C1D202 /* LocationChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocationChannel.swift; sourceTree = "<group>"; };
+		AB1C0F2E5B8D4E6390C1D27F /* RapidoPrices.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RapidoPrices.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -178,6 +192,9 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				B34A6F053DF9E75D828F57ED /* BusActivityChannel.swift */,
+				945006A368D49C8499D6970C /* TripActivityChannel.swift */,
+				A71C0F2E5B8D4E6390C1D202 /* LocationChannel.swift */,
+				AB1C0F2E5B8D4E6390C1D27F /* RapidoPrices.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -187,6 +204,7 @@
 			children = (
 				D364AC312E110619FA16698E /* Info.plist */,
 				FF3B2498034C13AB9473F2CE /* BusActivityWidgetBundle.swift */,
+				133FFCA50D7410503E2AE88D /* TripLiveActivity.swift */,
 				7825E585FE78ED482679B86B /* BusLiveActivity.swift */,
 				D38D0EA14DCE7CDC09E0EEE2 /* BusActivityWidget.xcconfig */,
 			);
@@ -205,6 +223,8 @@
 			isa = PBXGroup;
 			children = (
 				918C5FFD0B0A292E9CBA1BA8 /* BusActivityAttributes.swift */,
+				46079DD3CE3FDCF8ACEDA9BF /* TripCardIntent.swift */,
+				97299B7138E462D56B760388 /* TripActivityAttributes.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -394,6 +414,11 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				AC030378A4BFE240795A8606 /* BusActivityAttributes.swift in Sources */,
 				3E6C0F87492B198915C1B51E /* BusActivityChannel.swift in Sources */,
+				D38D3727F27CDBA2E606BCDA /* TripActivityChannel.swift in Sources */,
+				A71C0F2E5B8D4E6390C1D201 /* LocationChannel.swift in Sources */,
+				AB1C0F2E5B8D4E6390C1D27E /* RapidoPrices.swift in Sources */,
+				F42D8B8DA905718B9881F4ED /* TripCardIntent.swift in Sources */,
+				62831AA3CB7F74E58B225384 /* TripActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -404,6 +429,9 @@
 				FBE8025EA517AD144DC1B585 /* BusActivityWidgetBundle.swift in Sources */,
 				836DA64CF457D618880E32BA /* BusLiveActivity.swift in Sources */,
 				9758DEC88CB7108761BBA644 /* BusActivityAttributes.swift in Sources */,
+				46A61110FF0C001C76C3D685 /* TripLiveActivity.swift in Sources */,
+				B525E4515AFA3571C003D82E /* TripCardIntent.swift in Sources */,
+				F8C3D32580714E4C8EFDC17C /* TripActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

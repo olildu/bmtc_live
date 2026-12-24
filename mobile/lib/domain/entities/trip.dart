@@ -1,4 +1,5 @@
 import 'entities.dart';
+import 'hail.dart';
 
 /// One ride of a planned trip, before any live times.
 sealed class PlanLeg {
@@ -25,7 +26,10 @@ class PlanMetro extends PlanLeg {
 class TripPlan { final String key; final List<PlanLeg> legs; final num? fare;
   /// Metres still to go at the end, if this only gets you closer.
   final int? remainingM;
-  const TripPlan({required this.key, required this.legs, this.fare, this.remainingM});
+
+  /// Instead of the walk at either end.
+  final HailPart? hailStart; final HailPart? hailEnd;
+  const TripPlan({required this.key, required this.legs, this.fare, this.remainingM, this.hailStart, this.hailEnd});
   Iterable<Ride> get rides => legs.whereType<PlanBus>().map((l) => l.ride); }
 
 /// [rides] are single buses all the way, [plans] everything that takes more than one ride.

@@ -1,4 +1,5 @@
 import '../logic/plan_logic.dart';
+import 'hail.dart';
 import 'metro.dart';
 
 /// One ride of a journey. [dep] and [arr] are null while there is no bus to catch.
@@ -27,15 +28,19 @@ class MetroSeg extends JourneySeg { final MetroLeg leg;
 class Journey { final String key; final List<JourneySeg> segs; final int walkStart; final int walkEnd;
   /// Seconds until you have to set off. Null, like [arriveAt], when there is no bus to catch.
   final int? leaveIn; final DateTime? arriveAt;
-  /// Null when any part of it is unknown.
-  final num? fare;
+  /// Null when any part of it is unknown. With [fareAbout] a part of it is a guess.
+  final num? fare; final bool fareAbout;
 
   /// Metres still to go at the end, if this only gets you closer.
   final int? remainingM;
-  const Journey({required this.key, required this.segs, required this.walkStart, required this.walkEnd, this.leaveIn,
-    this.arriveAt, this.fare, this.remainingM});
 
-  int get walkSecs => walkStart + walkEnd + segs.skip(1).fold(0, (sum, s) => sum + s.walkBefore);
+  /// Booked instead of the walk at either end, which then takes as long as this.
+  final HailPart? hailStart; final HailPart? hailEnd;
+  const Journey({required this.key, required this.segs, required this.walkStart, required this.walkEnd, this.leaveIn,
+    this.arriveAt, this.fare, this.fareAbout = false, this.remainingM, this.hailStart, this.hailEnd});
+
+  int get walkSecs => (hailStart == null ? walkStart : 0) + (hailEnd == null ? walkEnd : 0) + segs.skip(1).fold(0, (sum, s) => sum + s.walkBefore);
+  String? get fareText => fare == null ? null : '${fareAbout ? 'about ' : ''}₹$fare';
   bool get scheduled => segs.any((s) => s is BusSeg && s.scheduled);
   RideOption? get bus => segs.whereType<BusSeg>().firstOrNull?.option;
 

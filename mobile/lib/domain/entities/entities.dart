@@ -64,9 +64,11 @@ class Place { final String name; final String detail; final double lat; final do
 
 /// One direct bus between two places, with every route ID that runs it.
 class Ride { final String routeId; final String routeNo; final List<String> routeIds; final List<String> tags;
-  final Stop board; final Stop alight; final int walkStart; final int walkEnd; final int rideSecs; final num? fare;
+  final Stop board; final Stop alight; final int walkStart; final int walkEnd; final int rideSecs;
+  /// Rupees; with [fareAbout] only a guess.
+  final num? fare; final bool fareAbout;
   const Ride({required this.routeId, required this.routeNo, required this.routeIds, required this.tags, required this.board,
-    required this.alight, required this.walkStart, required this.walkEnd, required this.rideSecs, this.fare});
+    required this.alight, required this.walkStart, required this.walkEnd, required this.rideSecs, this.fare, this.fareAbout = false});
   Ride copyWith({List<String>? routeIds, int? walkStart, int? walkEnd, num? fare}) => Ride(routeId: routeId, routeNo: routeNo,
       routeIds: routeIds ?? this.routeIds, tags: tags, board: board, alight: alight, walkStart: walkStart ?? this.walkStart,
-      walkEnd: walkEnd ?? this.walkEnd, rideSecs: rideSecs, fare: fare ?? this.fare); }
+      walkEnd: walkEnd ?? this.walkEnd, rideSecs: rideSecs, fare: fare ?? this.fare, fareAbout: fare == null && fareAbout); }

@@ -3,10 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/di.dart';
+import 'core/failure.dart';
 import 'core/theme.dart';
 import 'data/datasources/chalo_socket.dart';
 import 'domain/entities/saved.dart';
 import 'domain/usecases/usecases.dart';
+import 'presentation/kit/widgets.dart';
 import 'presentation/nearby/nearby_cubit.dart';
 import 'presentation/onboarding/onboarding_page.dart';
 import 'presentation/plan/plan_cubit.dart';
@@ -20,10 +22,27 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await initDi();
   // Lives as long as the app.
-  AppLifecycleListener(onResume: sl<ChaloSocket>().kick);
+  AppLifecycleListener(onResume: () {
+    sl<ChaloSocket>().kick();
+    sl<RestoreTrip>()();
+  });
   sl.registerLazySingleton(Nav.new);
-  await sl<RestoreTracking>()();
-  if (sl<WatchTrackedBuses>().current.isNotEmpty) sl<Nav>().go(AppTab.tracking);
+  // Whatever was running before, the app must open.
+  for (final restore in [sl<RestoreTracking>().call, sl<RestoreTrip>().call]) {
+    try {
+      await restore();
+    } catch (e) {
+      Failure.from(e);
+    }
+  }
+  if (sl<WatchTrackedBuses>().current.isNotEmpty || sl<WatchTrip>().trip != null) sl<Nav>().go(AppTab.tracking);
+  ErrorWidget.builder = (_) => const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: AppColors.bg,
+          child: Center(child: Text('Something went wrong here. Go back and try again.', textAlign: TextAlign.center, style: T.soft)),
+        ),
+      );
   runApp(const BmtcLiveApp());
 }
 

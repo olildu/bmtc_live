@@ -30,6 +30,13 @@ class NotificationsLocal {
         false;
   }
 
+  /// Whether notifications are allowed, without asking.
+  Future<bool> allowed() async {
+    await init();
+    final now = await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.checkPermissions();
+    return now?.isEnabled ?? true;
+  }
+
   Future<void> show(int id, String title, String body) async {
     await init();
     await _plugin.show(

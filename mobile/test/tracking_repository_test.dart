@@ -43,6 +43,17 @@ void main() {
   TrackRequest request({String? vehicle}) => TrackRequest(
       routeNo: '1', headsign: 'C', routeIds: const ['r', 'r2'], boardStop: stop('b'), vehicleKey: vehicle, serviceTag: 'AC');
 
+  testWidgets('with Live Activities off the bus is tracked, and kept, all the same', (t) async {
+    final r = repo(t);
+    activities.off = true;
+    final bus = await r.track(request(vehicle: 'v'));
+    expect(r.current, [bus]);
+    expect(bus.activityId, isNull);
+    expect((await SharedPreferences.getInstance()).getString('bmtc.tracked.v1'), contains(bus.id));
+    await r.untrack(bus.id);
+    expect(r.current, isEmpty);
+  });
+
   testWidgets('a chosen vehicle that never reports is replaced by the next live bus', (t) async {
     final r = repo(t), now = t.binding.clock.now;
     live.eta('b', 'r', 'ghost', 60, now().subtract(const Duration(days: 46)));

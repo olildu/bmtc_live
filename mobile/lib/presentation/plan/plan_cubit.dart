@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di.dart';
+import '../../core/failure.dart';
 import '../../core/theme.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/entities/hail.dart';
+import '../../domain/logic/hail_logic.dart';
 import '../../domain/entities/journey.dart';
 import '../../domain/entities/timetable.dart';
 import '../../domain/entities/trip.dart';
@@ -16,10 +19,15 @@ import '../../domain/logic/plan_logic.dart';
 import '../../domain/logic/trip_logic.dart';
 import '../../domain/repositories/journey_repository.dart';
 import '../../domain/usecases/usecases.dart';
+import '../access.dart';
 import '../live_feed.dart';
 import '../saved_cubit.dart';
 
 const _here = 'My location';
+
+/// The shortest trip, straight, where part of it by bike is looked for, and the longest to offer all the way.
+const _hailTripM = 4500.0, _wholeM = 40000.0;
+const _hailStale = Duration(minutes: 5);
 
 /// Live buses trickle in for a few seconds after a plan; until then a trip without one says nothing.
 const _settle = Duration(seconds: 6);
@@ -49,6 +57,7 @@ class PlanState {
     this.when,
     this.closer = const [],
     this.includeTwoBus = false,
+    this.whole,
     this.twoBusHidden = 0,
     this.twoBusOnly = false,
     this.settled = false,
@@ -59,13 +68,15 @@ class PlanState {
   final Place? to;
   final bool searching;
   final List<Place> places;
-  final String? searchError;
+  final Failure? searchError;
   final bool loading;
 
   /// [options] and [journeys] are the answer for [from] and [to]. Journeys by bus and metro can still join them.
   final bool planned;
+
+  /// [error] says why.
   final bool noLocation;
-  final String? error;
+  final Failure? error;
   final List<RideOption> options;
   final PlanSort sort;
 
@@ -96,6 +107,8 @@ class PlanState {
 
   /// Ways that stop short of [to], the closest first.
   final List<Journey> closer;
+  /// By bike or auto from door to door.
+  final HailPart? whole;
   final bool includeTwoBus;
 
   /// Journeys left out because they take two or more buses.
@@ -118,6 +131,7 @@ class PlanCubit extends Cubit<PlanState> {
       _includeMetro = saved.includeMetro;
       _walkMax = saved.walkMaxMins;
       _includeTwoBus = saved.includeTwoBus;
+      _hail = saved.hail;
       emit(PlanState(includeMetro: _includeMetro, walkMaxMins: _walkMax, includeTwoBus: _includeTwoBus));
     }
   }
@@ -127,7 +141,9 @@ class PlanCubit extends Cubit<PlanState> {
   Place? _from, _to;
   List<Place> _places = const [];
   bool _searching = false, _loading = false, _planned = false, _noLocation = false;
-  String? _searchError, _error, _picked;
+  String? _picked;
+  Failure? _searchError, _error;
+  String _query = '';
   List<Ride> _rides = const [];
   List<RideOption> _options = const [];
   List<StationRide> _stationRides = const [];
@@ -150,6 +166,12 @@ class PlanCubit extends Cubit<PlanState> {
   /// Published times of the trips' buses, by [rideKey], for the ones nobody has seen live yet.
   final _rideTimes = <String, List<(int, int)>>{};
   bool _includeMetro = true;
+
+  /// Trips with a bike or auto at one end, for the time in [_hailAt], and the ride all the way.
+  HailKind _hail = HailKind.off;
+  List<TripPlan> _hailPlans = const [];
+  DateTime? _hailAt;
+  HailPart? _whole;
   int _walkMax = 15;
 
   /// The plan whose rides to metro stations were asked for.
@@ -162,7 +184,7 @@ class PlanCubit extends Cubit<PlanState> {
 
   void search(String q) {
     _debounce?.cancel();
-    final seq = ++_searchSeq, t = q.trim();
+    final seq = ++_searchSeq, t = _query = q.trim();
     _searchError = null;
     _searching = t.isNotEmpty;
     if (t.isEmpty) _places = const [];
@@ -170,11 +192,11 @@ class PlanCubit extends Cubit<PlanState> {
     if (t.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       List<Place> found = const [];
-      String? error;
+      Failure? error;
       try {
         found = await sl<SearchPlaces>()(t);
       } catch (e) {
-        error = '$e';
+        error = Failure.from(e);
       }
       if (isClosed || seq != _searchSeq) return;
       _places = found;
@@ -182,6 +204,11 @@ class PlanCubit extends Cubit<PlanState> {
       _searching = false;
       _emit();
     });
+  }
+
+  /// The same search once more, after it failed.
+  void searchAgain() {
+    if (!_searching) search(_query);
   }
 
   /// Null is my location.
@@ -209,10 +236,19 @@ class PlanCubit extends Cubit<PlanState> {
     final from = _from, to = _to;
     if (from == null && to == null) return;
     if (from == null && _start == null) {
-      final seq = _planSeq, me = await _myLocation();
+      final seq = _planSeq;
+      Place? me;
+      Failure? why;
+      try {
+        me = await _myLocation();
+      } catch (e) {
+        why = Failure.from(e);
+      }
+      if (me == null) why ??= await locationFailure();
       if (isClosed || seq != _planSeq) return;
       if (me == null) {
         _noLocation = true;
+        _error = why;
         return _emit();
       }
       _start = me;
@@ -247,7 +283,16 @@ class PlanCubit extends Cubit<PlanState> {
     _when = t;
     unawaited(_loadSchedules());
     unawaited(_loadLater());
+    unawaited(_loadHail());
     _emit();
+    _publish();
+  }
+
+  void setHail(HailKind k) {
+    _hail = k;
+    _hailAt = null;
+    _hailPlans = const [];
+    unawaited(_loadHail());
     _publish();
   }
 
@@ -265,6 +310,9 @@ class PlanCubit extends Cubit<PlanState> {
     _plans = const [];
     _laterPlans = null;
     _laterFor = null;
+    _hailPlans = const [];
+    _hailAt = null;
+    _whole = null;
     _journeys = _closer = const [];
     _twoBusHidden = 0;
     _twoBusOnly = _settled = false;
@@ -272,7 +320,8 @@ class PlanCubit extends Cubit<PlanState> {
     _start = null;
     _schedules.clear();
     _options = const [];
-    _picked = _error = null;
+    _picked = null;
+    _error = null;
     _planned = _noLocation = false;
     _loading = to != null;
     _feed.sync(routes: const {}, etas: const {});
@@ -282,8 +331,11 @@ class PlanCubit extends Cubit<PlanState> {
       final from = _from ?? await _myLocation();
       if (isClosed || seq != _planSeq) return;
       if (from == null) {
+        final why = await locationFailure();
+        if (isClosed || seq != _planSeq) return;
         _loading = false;
         _noLocation = true;
+        _error = why;
         _emit();
         return;
       }
@@ -304,12 +356,13 @@ class PlanCubit extends Cubit<PlanState> {
       _syncFeed();
       unawaited(_loadSchedules());
       unawaited(_loadLater());
+      unawaited(_loadHail());
       unawaited(_loadRideTimes(found.plans));
       _publish();
     } catch (e) {
       if (isClosed || seq != _planSeq) return;
       _loading = false;
-      _error = '$e';
+      _error = Failure.from(e);
       _syncFeed();
       _emit();
       _publish();
@@ -354,6 +407,23 @@ class PlanCubit extends Cubit<PlanState> {
     } catch (_) {
       if (_laterFor == when) _laterFor = null;
     }
+  }
+
+  /// Worked out again when it has got old: a bike is booked for now, not for when the page was opened.
+  Future<void> _loadHail() async {
+    final seq = _planSeq, from = _start, to = _to, at = _later(now()) ?? now(), kind = _hail;
+    if (kind == HailKind.off || !_planned || from == null || to == null || !sl.isRegistered<FindHailTrips>()) return;
+    if (_hailAt != null && _hailAt!.difference(at).inSeconds.abs() < _hailStale.inSeconds) return;
+    if (distanceM(from.lat, from.lon, to.lat, to.lon) < _hailTripM) return;
+    _hailAt = at;
+    try {
+      final found = await sl<FindHailTrips>()(from, to, kind, at: at);
+      if (isClosed || seq != _planSeq || kind != _hail || _hailAt != at) return;
+      _hailPlans = found;
+      _syncFeed();
+      unawaited(_loadRideTimes(found));
+      _publish();
+    } catch (_) {}
   }
 
   /// The timetable, then buses to metro stations, each shown as it comes. Failing leaves the direct buses.
@@ -419,7 +489,7 @@ class PlanCubit extends Cubit<PlanState> {
   }
 
   void _syncFeed() {
-    final rides = [..._rides, if (_includeMetro) for (final r in _stationRides) r.ride, for (final p in _laterPlans ?? _plans) ...p.rides];
+    final rides = [..._rides, if (_includeMetro) for (final r in _stationRides) r.ride, for (final p in _laterPlans ?? _plans) ...p.rides, for (final p in _hailPlans) ...p.rides];
     _feed.sync(routes: {for (final r in rides) ...r.routeIds}, etas: {
       for (final r in rides)
         for (final id in r.routeIds) ...{(r.board.id, id), (r.alight.id, id)},
@@ -473,9 +543,7 @@ class PlanCubit extends Cubit<PlanState> {
     }
 
     _options = sortOptions([for (final r in _rides) score(r, '')], _sort);
-    final scored = [
-      for (final p in _laterPlans ?? _plans)
-        ?scorePlan(
+    Journey? plan(TripPlan p) => scorePlan(
           p,
           from: from,
           to: to,
@@ -485,10 +553,10 @@ class PlanCubit extends Cubit<PlanState> {
           timetable: (r) => _rideTimes[rideKey(r)] ?? const [],
           now: t,
           start: when,
-        ),
-    ];
+        );
+    final scored = [for (final p in _laterPlans ?? _plans) ?plan(p)];
     _closer = [for (final j in scored) if (j.remainingM != null && j.arriveAt != null) j];
-    final all = buildJourneys(
+    var all = buildJourneys(
       rides: _options,
       stationRides: [
         if (_includeMetro) for (final r in _stationRides) (option: score(r.ride, r.stationId), stationId: r.stationId),
@@ -503,6 +571,17 @@ class PlanCubit extends Cubit<PlanState> {
       keep: _picked,
       trips: [for (final j in scored) if (j.remainingM == null) j],
     );
+    final far = distanceM(from.lat, from.lon, to.lat, to.lon);
+    final whole = _hail == HailKind.off || far * hailDetour < hailMinM ? null : HailPart.over(_hail, far, start);
+    _whole = far > _wholeM ? null : whole;
+    if (whole != null) {
+      final shown = _journeys.where((j) => j.hailStart != null || j.hailEnd != null).firstOrNull;
+      final best = bestHail([for (final p in _hailPlans) ?plan(p)], all, whole, start.add(Duration(seconds: whole.secs)),
+          startIn: start.difference(t).inSeconds, shown: shown?.key);
+      final picked = shown != null && shown.key == _picked && best?.key != _picked ? shown : null;
+      all = sortJourneys([...all, ?best, ?picked], _sort);
+      unawaited(_loadHail());
+    }
     final two = all.where((j) => j.kind == TripKind.transfer);
     _twoBusOnly = !_includeTwoBus && _settled && two.any((j) => j.arriveAt != null) && !all.any((j) => j.kind != TripKind.transfer && j.arriveAt != null);
     final hide = !_includeTwoBus && !_twoBusOnly;
@@ -562,6 +641,7 @@ class PlanCubit extends Cubit<PlanState> {
       segments: Map.of(_segments),
       when: _later(now()),
       closer: _closer,
+      whole: _whole,
       includeTwoBus: _includeTwoBus,
       twoBusHidden: _twoBusHidden,
       twoBusOnly: _twoBusOnly,
@@ -569,11 +649,11 @@ class PlanCubit extends Cubit<PlanState> {
     ));
   }
 
-  /// Follows the bus of [option], by default the selected journey's. Returns an error to show, or null.
-  Future<String?> track({RideOption? option, int alertMins = 5}) async {
+  /// Follows the bus of [option], by default the selected journey's. Returns what went wrong, or null.
+  Future<Failure?> track({RideOption? option, int alertMins = 5}) async {
     final o = option ?? state.journey?.trackable ?? state.journey?.bus;
-    if (o == null) return 'Pick a bus first';
-    if (o.scheduled && o.seen == null) return 'This bus is from the timetable, so it can\'t be tracked yet';
+    if (o == null) return const Failure.of(FailureKind.notNow, message: 'Pick a bus first');
+    if (o.scheduled && o.seen == null) return const Failure.of(FailureKind.notNow, message: "This bus is from the timetable, so it can't be tracked yet");
     final r = o.ride;
     var headsign = r.alight.name;
     try {
@@ -591,7 +671,7 @@ class PlanCubit extends Cubit<PlanState> {
       ));
       return null;
     } catch (e) {
-      return '$e';
+      return Failure.from(e);
     }
   }
 
