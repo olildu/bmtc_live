@@ -96,4 +96,18 @@ void main() {
     await t.pump(const Duration(minutes: 6));
     expect(r.current, isEmpty);
   });
+
+  testWidgets('each alert comes once, even when the bus waits at the stop and its ETA jumps', (t) async {
+    final r = repo(t), now = t.binding.clock.now;
+    live.eta('b', 'r', 'v', 290, now());
+    live.bus(liveBus('v', 'r', now(), next: 'b'));
+    final bus = await r.track(request(vehicle: 'v'));
+    for (final eta in [280, 320, 200, 50, 75, 40, 0, 65, for (var i = 0; i < 20; i++) 0]) {
+      live.eta('b', 'r', 'v', eta, now());
+      live.bus(liveBus('v', 'r', now(), next: 'b'));
+      await t.pump(const Duration(seconds: 15));
+    }
+    expect(notes.shown, ['5 min from B', 'Arriving at B now']);
+    await r.untrack(bus.id);
+  });
 }

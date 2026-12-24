@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../domain/entities/entities.dart';
 
 class Candidate {
@@ -65,11 +67,18 @@ BusState stateFor(Candidate? c, List<Stop> stops, String boardStopId, DateTime n
   );
 }
 
-/// Whether a Live Activity update is worth spending: status or stops changed, or the ETA moved 30 s or more.
+/// Well inside the 2 minutes after which iOS marks a card that got no update as not live.
+const _refreshEvery = Duration(seconds: 45);
+
+/// The minutes the card shows for [s]. `minutesText` in BusLiveActivity.swift works them out the same way.
+int? _shownMins(BusState s) => s.eta == null ? null : math.max(1, (s.eta!.difference(s.updatedAt).inSeconds / 60).round());
+
+/// Whether a Live Activity update is worth spending. The card can't count down or tell that the bus still reports by
+/// itself, so besides a real change, a new minute or [_refreshEvery] is reason enough.
 bool worthPushing(BusState? last, BusState next) {
   if (last == null) return true;
   if (last.status != next.status || last.stopsAway != next.stopsAway || last.vehicleReg != next.vehicleReg) return true;
+  if (next.updatedAt.difference(last.updatedAt) >= _refreshEvery || _shownMins(last) != _shownMins(next)) return true;
   final a = last.eta, b = next.eta;
-  if (a == null || b == null) return a != b;
-  return a.difference(b).inSeconds.abs() >= 30;
+  return a != null && b != null && a.difference(b).inSeconds.abs() >= 30;
 }

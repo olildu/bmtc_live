@@ -38,6 +38,17 @@ void main() {
     expect(pickCandidate(all, null, stops, 'b')?.key, 'coming');
   });
 
+  test('the card is refreshed when its minutes change, and before iOS calls it old', () {
+    BusState at(int secs, {int eta = 600}) =>
+        BusState(status: BusStatus.approaching, stopsAway: 4, eta: now.add(Duration(seconds: eta)), updatedAt: now.add(Duration(seconds: secs)));
+    expect(worthPushing(at(0), at(20)), isFalse, reason: 'still 10 min');
+    expect(worthPushing(at(0), at(40)), isTrue, reason: 'now 9 min, though the bus is due at the same time');
+    expect(worthPushing(at(0, eta: 620), at(35, eta: 640)), isFalse);
+    expect(worthPushing(at(0), at(50, eta: 645)), isTrue, reason: 'stuck in traffic, still reporting');
+    BusState none(int secs) => BusState(status: BusStatus.noBus, updatedAt: now.add(Duration(seconds: secs)));
+    expect((worthPushing(none(0), none(20)), worthPushing(none(0), none(45))), (false, true));
+  });
+
   test('an unknown ref has an empty snapshot', () {
     expect(ChaloSocket().snapshot('etas:x:y'), isEmpty);
   });

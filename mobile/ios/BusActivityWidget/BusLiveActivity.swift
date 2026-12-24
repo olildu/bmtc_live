@@ -36,6 +36,7 @@ struct BusLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
+            let old = isOld(s, context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -44,21 +45,22 @@ struct BusLiveActivity: Widget {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Palette.text)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    EtaView(state: s, size: 26)
+                    EtaView(state: s, old: old, size: 26)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        ProgressTrack(state: s, tint: Palette.route(a.serviceTag))
+                        ProgressTrack(state: s, old: old, tint: Palette.route(a.serviceTag))
                         HStack {
                             Text("at \(a.boardStopName)")
                                 .foregroundStyle(Palette.muted)
                             Spacer()
-                            Text(stopsLabel(s))
+                            Text(stopsLabel(s, old: old))
                                 .foregroundStyle(Palette.muted)
                         }
                         .font(.system(size: 12, weight: .medium))
@@ -68,7 +70,7 @@ struct BusLiveActivity: Widget {
             } compactLeading: {
                 RouteBadge(routeNo: a.routeNo, tag: a.serviceTag, size: 12)
             } compactTrailing: {
-                CompactEta(state: s)
+                CompactEta(state: s, old: old)
             } minimal: {
                 Text(a.routeNo)
                     .font(.system(size: 10, weight: .heavy))
@@ -92,14 +94,22 @@ private func minutesText(_ s: BusActivityAttributes.ContentState, short: Bool = 
     return short ? "\(mins)m" : "\(mins) min"
 }
 
-private func stopsLabel(_ s: BusActivityAttributes.ContentState) -> String {
+/// A bus on its way that iOS has had no update for: its minutes can no longer be trusted. "No bus" and "Departed" say
+/// enough by themselves.
+private func isOld(_ s: BusActivityAttributes.ContentState, _ stale: Bool) -> Bool {
+    stale && (s.status == .approaching || s.status == .arriving)
+}
+
+private func stopsLabel(_ s: BusActivityAttributes.ContentState, old: Bool) -> String {
     switch s.status {
+    case .arriving where old: return "Was at your stop"
     case .arriving: return "At your stop"
     case .departed: return "Left your stop"
     case .noBus: return "No live bus"
     case .approaching:
         guard let n = s.stopsAway else { return "On the way" }
-        return n == 1 ? "1 stop away" : "\(n) stops away"
+        if n == 0 { return old ? "Your stop was next" : "Next stop is yours" }
+        return (old ? "Was " : "") + (n == 1 ? "1 stop away" : "\(n) stops away")
     }
 }
 
@@ -107,25 +117,28 @@ struct LockScreenView: View {
     let attrs: BusActivityAttributes
     let state: BusActivityAttributes.ContentState
     let stale: Bool
+    private var old: Bool { isOld(state, stale) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Tight enough that a destination on two lines stays under the 160 points iOS allows.
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
                 RouteBadge(routeNo: attrs.routeNo, tag: attrs.serviceTag, size: 17)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(towards(attrs.headsign))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.text)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
                     Text("at \(attrs.boardStopName)")
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                EtaView(state: state, size: 30)
+                EtaView(state: state, old: old, size: 30)
             }
-            ProgressTrack(state: state, tint: Palette.route(attrs.serviceTag))
+            ProgressTrack(state: state, old: old, tint: Palette.route(attrs.serviceTag))
             HStack(spacing: 6) {
                 if let reg = state.vehicleReg, !reg.isEmpty {
                     Text(reg)
@@ -133,14 +146,15 @@ struct LockScreenView: View {
                         .foregroundStyle(Palette.muted)
                     Text("·").foregroundStyle(Palette.faint)
                 }
-                Text(stopsLabel(state))
+                Text(stopsLabel(state, old: old))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                 Spacer(minLength: 4)
-                LiveStamp(state: state, stale: stale)
+                if state.status != .departed { LiveStamp(state: state, stale: stale) }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 
@@ -162,11 +176,22 @@ struct RouteBadge: View {
 
 struct EtaView: View {
     let state: BusActivityAttributes.ContentState
+    let old: Bool
     let size: CGFloat
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
             switch state.status {
+            case .approaching where old, .arriving where old:
+                Text("Not live")
+                    .font(.system(size: size * 0.8, weight: .bold))
+                    .foregroundStyle(Palette.warn)
+                    .lineLimit(1)
+                if let eta = state.etaDate {
+                    Text("was due \(eta, style: .time)")
+                        .font(.system(size: size * 0.4, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                }
             case .approaching:
                 Text(minutesText(state))
                     .font(.system(size: size, weight: .bold).monospacedDigit())
@@ -205,9 +230,12 @@ struct EtaView: View {
 
 struct CompactEta: View {
     let state: BusActivityAttributes.ContentState
+    let old: Bool
 
     var body: some View {
         switch state.status {
+        case .approaching where old, .arriving where old:
+            Text("Old").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.warn)
         case .approaching:
             Text(minutesText(state, short: true))
                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -233,7 +261,9 @@ struct LiveStamp: View {
                 .frame(width: 6, height: 6)
             Group {
                 if stale {
-                    Text("Not live")
+                    Text("Updated \(state.updatedAt, style: .time)")
+                } else if state.status == .noBus {
+                    Text("Checked \(state.updatedAt, style: .relative) ago")
                 } else {
                     Text("Live · \(state.updatedAt, style: .relative) ago")
                 }
@@ -286,6 +316,7 @@ struct PixelBus: View {
 
 struct ProgressTrack: View {
     let state: BusActivityAttributes.ContentState
+    let old: Bool
     let tint: Color
 
     private var fraction: CGFloat {
@@ -308,12 +339,12 @@ struct ProgressTrack: View {
                 }
                 .stroke(Palette.faint, style: StrokeStyle(lineWidth: 2.5, dash: [8, 6]))
                 Circle()
-                    .strokeBorder(state.status == .departed ? Palette.faint : Palette.live, lineWidth: 4.5)
+                    .strokeBorder(old || state.status == .departed ? Palette.faint : Palette.live, lineWidth: 4.5)
                     .background(Circle().fill(.white))
                     .frame(width: 16, height: 16)
                     .offset(x: w - 16, y: 3)
                 if state.status != .noBus {
-                    PixelBus(tint: state.status == .departed ? Palette.faint : tint)
+                    PixelBus(tint: old || state.status == .departed ? Palette.faint : tint)
                         .offset(x: (w - 18 - busW) * fraction, y: -3)
                 }
             }

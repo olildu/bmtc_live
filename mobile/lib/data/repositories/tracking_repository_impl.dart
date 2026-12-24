@@ -286,7 +286,8 @@ class _Session {
     _pushed = next;
     _pushedAt = now;
     final id = bus.activityId;
-    if (id != null) repo.activities.update(id, next);
+    // Fails once the user has swiped the card away, which is fine.
+    if (id != null) repo.activities.update(id, next).ignore();
   }
 
   void _maybeNotify(Candidate? c) {
