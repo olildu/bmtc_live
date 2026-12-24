@@ -29,6 +29,35 @@ class AppColors {
 const mapStyle = 'https://tiles.openfreemap.org/styles/dark';
 const bengaluru = (lat: 12.9716, lon: 77.5946);
 
+/// The platform's own page transition, deaf to taps until the page has slid in. Otherwise the second of two quick taps
+/// lands on whatever passes under the thumb, such as the new page's Back button.
+class _TapSafeTransitions extends PageTransitionsBuilder {
+  const _TapSafeTransitions(this._platform);
+  final PageTransitionsBuilder _platform;
+
+  @override
+  Duration get transitionDuration => _platform.transitionDuration;
+  @override
+  Duration get reverseTransitionDuration => _platform.reverseTransitionDuration;
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition => _platform.delegatedTransition;
+
+  @override
+  Widget buildTransitions<T>(
+          PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      _platform.buildTransitions(
+        route,
+        context,
+        animation,
+        secondaryAnimation,
+        AnimatedBuilder(
+          animation: animation,
+          builder: (_, page) => AbsorbPointer(absorbing: animation.status == AnimationStatus.forward, child: page),
+          child: child,
+        ),
+      );
+}
+
 ThemeData buildTheme() {
   final scheme = const ColorScheme.dark(
     primary: AppColors.accent,
@@ -43,6 +72,9 @@ ThemeData buildTheme() {
       bodyMedium: TextStyle(letterSpacing: 0),
     ),
     useMaterial3: true,
+    pageTransitionsTheme: PageTransitionsTheme(builders: {
+      for (final MapEntry(:key, :value) in const PageTransitionsTheme().builders.entries) key: _TapSafeTransitions(value),
+    }),
     brightness: Brightness.dark,
     colorScheme: scheme,
     fontFamily: 'Geist',
