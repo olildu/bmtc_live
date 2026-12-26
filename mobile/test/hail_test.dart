@@ -1,6 +1,8 @@
+import 'package:bmtc_live/domain/entities/entities.dart';
 import 'package:bmtc_live/domain/entities/hail.dart';
 import 'package:bmtc_live/domain/entities/journey.dart';
 import 'package:bmtc_live/domain/logic/hail_logic.dart';
+import 'package:bmtc_live/domain/logic/plan_logic.dart';
 import 'package:bmtc_live/presentation/kit/hail.dart';
 import 'package:bmtc_live/data/datasources/rapido_prices.dart';
 import 'package:bmtc_live/data/planner/raptor.dart' show SearchLimits;
@@ -71,20 +73,29 @@ void main() {
     expect(p.shareOf(5000), isNull);
   });
 
-  test('worth it only when 8 minutes sooner, and it does not flicker at the edge', () {
-    Journey j(String key, int mins, {bool first = false, bool last = false, int fare = 60}) {
-      final h = _ride(HailKind.bike, 3, '13:00');
-      return Journey(key: key, segs: const [], walkStart: 60, walkEnd: 60, leaveIn: 60, arriveAt: _at('13:00').add(Duration(minutes: mins)), fare: fare,
+  test('always one more way there, also when slower; one on the same bus comes last', () {
+    Journey j(String key, int mins, {String bus = 'X', bool first = false, bool last = false, double km = 3, int leaveIn = 60}) {
+      final h = _ride(HailKind.bike, km, '13:00');
+      final ride = Ride(routeId: bus, routeNo: bus, routeIds: [bus], tags: const [], board: const Stop(id: 'a', name: 'A', lat: 12.9, lon: 77.6),
+          alight: const Stop(id: 'b', name: 'B', lat: 12.95, lon: 77.6), walkStart: 60, walkEnd: 60, rideSecs: 600);
+      return Journey(key: key, segs: [BusSeg(option: RideOption(ride: ride, rideSecs: 600, totalSecs: 900, liveRide: false), walkBefore: 60)],
+          walkStart: 60, walkEnd: 60, leaveIn: leaveIn, arriveAt: _at('13:00').add(Duration(minutes: mins)), fare: 20 + (first || last ? h.fare : 0),
           hailStart: first ? h : null, hailEnd: last ? h : null);
     }
 
-    final whole = _ride(HailKind.bike, 15, '13:00'), wholeAt = _at('13:40');
-    Journey? pick(List<Journey> tries, {String? shown}) => bestHail(tries, [j('bus', 60)], whole, wholeAt, shown: shown);
-    expect(pick([j('a', 54, last: true)]), isNull);
-    expect(pick([j('a', 54, last: true)], shown: 'a')?.key, 'a');
+    Journey? pick(List<Journey> tries, {String? shown}) => bestHail(tries, [j('bus', 60, bus: '500-D')], shown: shown);
+    expect(pick([j('a', 45, last: true)])?.key, 'a');
+    expect(pick([j('a', 75, last: true)])?.key, 'a', reason: 'later than the bus, still an option');
+    expect(pick([j('same', 60, bus: '500-D', last: true)])?.key, 'same', reason: 'nothing better: still an option');
+    expect(pick([j('same', 60, bus: '500-D', last: true), j('b', 65, last: true)])?.key, 'b');
+    expect(pick([j('tight', 50, first: true, leaveIn: 0), j('b', 52, first: true, leaveIn: 300)])?.key, 'b', reason: 'time to find the bike');
+    expect(pick([j('a', 50, bus: '500-D', first: true)])?.key, 'a', reason: 'an earlier one of them');
     expect(pick([j('a', 50, first: true), j('b', 51, last: true)])?.key, 'b');
-    expect(pick([j('a', 45, last: true, fare: 400)]), isNull, reason: 'costs more than the bike all the way and is slower');
-    expect(bestHail([j('a', 80, last: true)], const [], whole, wholeAt)?.key, 'a', reason: 'nothing else runs');
+    expect(pick([j('a', 50, last: true), j('b', 51, last: true)])?.key, 'a');
+    expect(pick([j('a', 50, last: true), j('b', 51, last: true)], shown: 'b')?.key, 'b', reason: 'no flicker');
+    expect(pick([j('far', 50, last: true, km: 8), j('near', 52, last: true, km: 2)])?.key, 'near', reason: 'two minutes are not worth that fare');
+    expect(pick([j('a', 200, last: true, leaveIn: 7200)]), isNull, reason: 'leaves in two hours');
+    expect(bestHail([j('a', 200, last: true, leaveIn: 7200)], const [])?.key, 'a', reason: 'nothing else runs');
   });
 
   test('Uber gets both places', () {

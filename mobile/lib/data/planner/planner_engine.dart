@@ -93,8 +93,20 @@ class PlannerEngine {
   /// A rupee is worth this many seconds when choosing between rides: 5 rupees a minute.
   static const _rupee = 12, _hailShare = .7, _shortHailM = 3000.0, _hailDueSecs = 5400;
 
+  /// 15 minutes on foot: a bike beside a bus that also stops this near the door only saves that walk.
+  static const _easyWalkM = 925.0;
+
+  /// Rupees, about, for choosing only.
+  static const _metroFare = 30;
+
   /// The search takes a bike or auto as a walk that takes as long. Each end is tried with short rides and with long ones.
+  /// Only when that finds nothing are bikes tried that merely save an easy walk.
   List<PlannerTrip> withHail(PlannerPoint from, PlannerPoint to, DateTime at, HailKind kind) {
+    final good = _withHail(from, to, at, kind, _easyWalkM);
+    return good.isNotEmpty ? good : _withHail(from, to, at, kind, 0);
+  }
+
+  List<PlannerTrip> _withHail(PlannerPoint from, PlannerPoint to, DateTime at, HailKind kind, double easyM) {
     final start = _begin(at), whole = distanceM(from.lat, from.lon, to.lat, to.lon) * hailDetour;
     double asWalk(int secs) => (secs - .5) * walkPace / (walkDetour * 60);
     final out = <String, PlannerTrip>{};
@@ -114,31 +126,47 @@ class PlannerEngine {
         final parts = <int, HailPart>{}, rides = <int, double>{};
         data.near(door.lat, door.lon, reach / hailDetour).forEach((s, m) {
           if (m * hailDetour < hailMinM) return;
-          final p = parts[s] = HailPart.over(kind, m, booked, careful: first);
+          final p = HailPart.over(kind, m, booked, careful: first);
+          if (easyM > 0 && p.secs + 180 >= walkSecs(m)) return;
+          parts[s] = p;
           rides[s] = asWalk(p.secs);
         });
         if (rides.isEmpty) continue;
         final access = first ? rides : onFoot, egress = first ? onFoot : rides;
-        (List<Ride>, int)? pick;
+        final nearDoor = easyM > 0 ? data.near(door.lat, door.lon, easyM) : const <int, double>{};
+        bool walkable(List<Ride> rides) {
+          final r = first ? rides.first : rides.last;
+          for (var p = first ? 0 : r.j + 1; p < (first ? r.i : data.laneLength(r.lane)); p++) {
+            if (nearDoor.containsKey(data.stopAt(r.lane, p))) return true;
+          }
+          return false;
+        }
+
+        int fares(List<Ride> rides) => rides.fold(0, (sum, r) => sum + (r.lane < data.firstMetroLane ? _fare(r).$1 ?? 0 : _metroFare));
+        final found = <(List<Ride>, int)>[];
         for (final (r, stop, arr) in _raptor.search(access, egress, start, limits: const SearchLimits(accessM: 1e9, egressM: 1e9))) {
           if ([for (var n = 1; n < r.length; n++) r[n].dep - r[n - 1].arr].any((w) => w > maxChangeWaitSecs)) continue;
-          final cost = arr + (r.length - 1) * _changeCost + parts[first ? r.first.from : stop]!.fare * _rupee;
-          if (pick == null || cost < pick.$2) pick = (r, cost);
+          if (walkable(r)) continue;
+          found.add((r, arr + (r.length - 1) * _changeCost + (parts[first ? r.first.from : stop]!.fare + fares(r)) * _rupee));
         }
-        if (pick != null) {
+        found.sort((a, b) => a.$2.compareTo(b.$2));
+        // Polishing can move the stop back to one near the door: then the next best.
+        for (final pick in found.take(6)) {
           final way = _polish(pick.$1, access, egress, start), part = parts[first ? way.rides.first.from : way.rides.last.to];
-          if (part != null && way.wait <= maxChangeWaitSecs) add(way, part, first);
+          if (part == null || way.wait > maxChangeWaitSecs || walkable(way.rides)) continue;
+          add(way, part, first);
+          break;
         }
         if (most < hailMaxM) continue;
         // The best on paper may not be running. So every bus that goes there without a change, for whichever is live.
-        int cost(Ride r) => r.arr + parts[first ? r.from : r.to]!.fare * _rupee;
+        int cost(Ride r) => r.arr + (parts[first ? r.from : r.to]!.fare + fares([r])) * _rupee;
         final direct = [
           for (final [r] in _directRides(access, egress, start, double.infinity, double.infinity))
-            if (r.dep <= start + _hailDueSecs) r,
+            if (r.dep <= start + _hailDueSecs && !walkable([r])) r,
         ]..sort((a, b) => cost(a).compareTo(cost(b)));
         for (final r in direct.take(first ? 8 : 3)) {
           final way = _polish([r], access, egress, start), part = parts[first ? way.rides.first.from : way.rides.last.to];
-          if (part != null) add(way, part, first);
+          if (part != null && !walkable(way.rides)) add(way, part, first);
         }
       }
     }

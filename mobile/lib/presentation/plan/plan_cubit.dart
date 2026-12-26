@@ -27,7 +27,7 @@ const _here = 'My location';
 
 /// The shortest trip, straight, where part of it by bike is looked for, and the longest to offer all the way.
 const _hailTripM = 4500.0, _wholeM = 40000.0;
-const _hailStale = Duration(minutes: 5);
+const _hailStale = Duration(minutes: 5), _hailRetry = Duration(minutes: 1);
 
 /// Live buses trickle in for a few seconds after a plan; until then a trip without one says nothing.
 const _settle = Duration(seconds: 6);
@@ -410,10 +410,11 @@ class PlanCubit extends Cubit<PlanState> {
   }
 
   /// Worked out again when it has got old: a bike is booked for now, not for when the page was opened.
-  Future<void> _loadHail() async {
+  /// Sooner when the listed one is [lost]: its bus has gone.
+  Future<void> _loadHail({bool lost = false}) async {
     final seq = _planSeq, from = _start, to = _to, at = _later(now()) ?? now(), kind = _hail;
     if (kind == HailKind.off || !_planned || from == null || to == null || !sl.isRegistered<FindHailTrips>()) return;
-    if (_hailAt != null && _hailAt!.difference(at).inSeconds.abs() < _hailStale.inSeconds) return;
+    if (_hailAt != null && _hailAt!.difference(at).inSeconds.abs() < (lost ? _hailRetry : _hailStale).inSeconds) return;
     if (distanceM(from.lat, from.lon, to.lat, to.lon) < _hailTripM) return;
     _hailAt = at;
     try {
@@ -576,17 +577,18 @@ class PlanCubit extends Cubit<PlanState> {
     _whole = far > _wholeM ? null : whole;
     if (whole != null) {
       final shown = _journeys.where((j) => j.hailStart != null || j.hailEnd != null).firstOrNull;
-      final best = bestHail([for (final p in _hailPlans) ?plan(p)], all, whole, start.add(Duration(seconds: whole.secs)),
-          startIn: start.difference(t).inSeconds, shown: shown?.key);
+      final best = bestHail([for (final p in _hailPlans) ?plan(p)], all, startIn: start.difference(t).inSeconds, shown: shown?.key);
       final picked = shown != null && shown.key == _picked && best?.key != _picked ? shown : null;
       all = sortJourneys([...all, ?best, ?picked], _sort);
-      unawaited(_loadHail());
+      unawaited(_loadHail(lost: best == null || (shown != null && best.key != shown.key)));
     }
-    final two = all.where((j) => j.kind == TripKind.transfer);
-    _twoBusOnly = !_includeTwoBus && _settled && two.any((j) => j.arriveAt != null) && !all.any((j) => j.kind != TripKind.transfer && j.arriveAt != null);
+    // The one with a bike is listed whatever it rides, and is no reason to hide the others.
+    bool bike(Journey j) => j.hailStart != null || j.hailEnd != null;
+    final two = all.where((j) => j.kind == TripKind.transfer && !bike(j));
+    _twoBusOnly = !_includeTwoBus && _settled && two.any((j) => j.arriveAt != null) && !all.any((j) => j.kind != TripKind.transfer && !bike(j) && j.arriveAt != null);
     final hide = !_includeTwoBus && !_twoBusOnly;
     _twoBusHidden = hide ? two.length : 0;
-    _journeys = hide ? [for (final j in all) if (j.kind != TripKind.transfer || j.key == _picked) j] : all;
+    _journeys = hide ? [for (final j in all) if (j.kind != TripKind.transfer || bike(j) || j.key == _picked) j] : all;
     _emit();
     _loadSegment();
   }

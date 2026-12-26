@@ -21,14 +21,17 @@ List<String> uberLinks(HailOffer o) {
   ];
 }
 
-/// Any link under this path opens Rapido's app, and nothing public says how to hand it the places. So the drop is copied
-/// to paste there. Without the app: its booking page, which takes both.
+/// Rapido's iPhone app takes no places from a link. Its search link opens with the cursor in the drop, so the drop is
+/// copied to paste there. Outside India it only shows its home page. Without the app: its booking page, which takes both.
 Future<void> _openRapido(BuildContext context, HailOffer o) async {
   await Clipboard.setData(ClipboardData(text: o.toName));
   try {
+    if (await openLink('rapido://searchscreen') == true) return;
+  } catch (_) {}
+  try {
     if (await openInApp('https://rapido.onelink.me/Ewte/open') == true) return;
   } catch (_) {}
-  if (context.mounted) await _open(context, ['rapido://', rapidoLink(o.from, o.to)], 'Rapido');
+  if (context.mounted) await _open(context, [rapidoLink(o.from, o.to)], 'Rapido');
 }
 
 Future<void> _open(BuildContext context, List<String> links, String app) async {
@@ -101,7 +104,7 @@ class _HailButtonsState extends State<HailButtons> {
           Expanded(child: BigButton('Rapido', small: true, onTap: () => _openRapido(context, o))),
           Expanded(child: BigButton('Uber', small: true, quiet: true, onTap: () => _open(context, uberLinks(o), 'Uber'))),
         ]),
-        const Text('Rapido opens with the drop copied. Paste it there.', style: T.meta),
+        const Text('The drop is copied: paste it in Rapido. Check the pickup too.', style: T.meta),
       ]),
     );
   }

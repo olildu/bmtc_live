@@ -100,7 +100,7 @@ class SettingsPage extends StatelessWidget {
             },
           ),
           const SizedBox(height: 8),
-          const Text('Shown when it gets you there at least 8 min sooner. Prices are estimates.', style: T.meta),
+          const Text('Adds one trip with a bike or auto part to your options. Prices are estimates.', style: T.meta),
           const SizedBox(height: 14),
           const Text('Trip planner', style: T.meta),
           const SizedBox(height: 8),
