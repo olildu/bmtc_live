@@ -1,0 +1,1068 @@
+[
+ {
+  "area": "Hosur Road (Kudlu)",
+  "buses_day": 2444,
+  "routes": 121,
+  "peak_2h": 350,
+  "late": 87,
+  "metro": {
+   "station": "Kudlu Gate",
+   "line": "YELLOW",
+   "walk_m": 669,
+   "trains_day": 245,
+   "trains_peak": 32
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Manyata Tech Park": "bus (100/day)",
+   "Whitefield ITPL": "metro",
+   "Electronic City": "bus (271/day)",
+   "Bellandur ORR": "bus (118/day)",
+   "Koramangala": "bus (37/day)",
+   "Airport": "bus (95/day)"
+  },
+  "direct": {
+   "Electronic City": 271,
+   "Majestic": 481,
+   "MG Road": 105,
+   "Koramangala": 37,
+   "Manyata Tech Park": 100,
+   "Bellandur ORR": 118,
+   "Airport": 95,
+   "Whitefield ITPL": 4
+  },
+  "score": 92
+ },
+ {
+  "area": "BTM Layout",
+  "buses_day": 2085,
+  "routes": 58,
+  "peak_2h": 303,
+  "late": 74,
+  "metro": {
+   "station": "BTM Layout",
+   "line": "YELLOW",
+   "walk_m": 215,
+   "trains_day": 245,
+   "trains_peak": 30
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Manyata Tech Park": "bus (157/day)",
+   "Whitefield ITPL": "metro",
+   "Bellandur ORR": "bus (476/day)",
+   "Koramangala": "bus (107/day)"
+  },
+  "direct": {
+   "MG Road": 57,
+   "Majestic": 121,
+   "Koramangala": 107,
+   "Bellandur ORR": 476,
+   "Manyata Tech Park": 157,
+   "Whitefield ITPL": 210,
+   "Electronic City": 19,
+   "Airport": 19
+  },
+  "score": 88
+ },
+ {
+  "area": "Mahadevapura",
+  "buses_day": 2746,
+  "routes": 133,
+  "peak_2h": 409,
+  "late": 98,
+  "metro": {
+   "station": "Singayyanapalya",
+   "line": "PURPLE",
+   "walk_m": 682,
+   "trains_day": 305,
+   "trains_peak": 47
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Manyata Tech Park": "bus (697/day)",
+   "Whitefield ITPL": "metro",
+   "Electronic City": "bus (148/day)",
+   "Bellandur ORR": "bus (931/day)",
+   "Airport": "bus (157/day)"
+  },
+  "direct": {
+   "Manyata Tech Park": 697,
+   "Bellandur ORR": 931,
+   "Whitefield ITPL": 326,
+   "Majestic": 33,
+   "MG Road": 24,
+   "Electronic City": 148,
+   "Airport": 157
+  },
+  "score": 88
+ },
+ {
+  "area": "Yeshwanthpur",
+  "buses_day": 3760,
+  "routes": 186,
+  "peak_2h": 541,
+  "late": 74,
+  "metro": {
+   "station": "Goraguntepalya",
+   "line": "GREEN",
+   "walk_m": 99,
+   "trains_day": 310,
+   "trains_peak": 46
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Manyata Tech Park": "bus (130/day)",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Majestic": 772,
+   "MG Road": 16,
+   "Manyata Tech Park": 130,
+   "Bellandur ORR": 12,
+   "Whitefield ITPL": 9
+  },
+  "score": 86
+ },
+ {
+  "area": "Vijayanagar",
+  "buses_day": 3152,
+  "routes": 94,
+  "peak_2h": 450,
+  "late": 58,
+  "metro": {
+   "station": "Vijayanagar",
+   "line": "PURPLE",
+   "walk_m": 114,
+   "trains_day": 333,
+   "trains_peak": 54
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Airport": "bus (39/day)"
+  },
+  "direct": {
+   "MG Road": 9,
+   "Majestic": 305,
+   "Electronic City": 10,
+   "Airport": 39
+  },
+  "score": 86
+ },
+ {
+  "area": "Indiranagar",
+  "buses_day": 2084,
+  "routes": 197,
+  "peak_2h": 300,
+  "late": 40,
+  "metro": {
+   "station": "Indiranagar",
+   "line": "PURPLE",
+   "walk_m": 232,
+   "trains_day": 344,
+   "trains_peak": 63
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Koramangala": "bus (302/day)",
+   "Airport": "bus (28/day)"
+  },
+  "direct": {
+   "Majestic": 206,
+   "MG Road": 118,
+   "Koramangala": 302,
+   "Whitefield ITPL": 133,
+   "Manyata Tech Park": 2,
+   "Airport": 28
+  },
+  "score": 84
+ },
+ {
+  "area": "Kengeri",
+  "buses_day": 4607,
+  "routes": 195,
+  "peak_2h": 698,
+  "late": 97,
+  "metro": {
+   "station": "Kengeri",
+   "line": "PURPLE",
+   "walk_m": 653,
+   "trains_day": 237,
+   "trains_peak": 25
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Electronic City": "bus (180/day)"
+  },
+  "direct": {
+   "Majestic": 331,
+   "MG Road": 4,
+   "Electronic City": 180,
+   "Manyata Tech Park": 13
+  },
+  "score": 79
+ },
+ {
+  "area": "Malleshwaram",
+  "buses_day": 3944,
+  "routes": 207,
+  "peak_2h": 577,
+  "late": 56,
+  "metro": {
+   "station": "Srirampura",
+   "line": "GREEN",
+   "walk_m": 741,
+   "trains_day": 310,
+   "trains_peak": 46
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Majestic": 1777,
+   "MG Road": 3
+  },
+  "score": 74
+ },
+ {
+  "area": "Basavanagudi",
+  "buses_day": 2712,
+  "routes": 158,
+  "peak_2h": 399,
+  "late": 47,
+  "metro": {
+   "station": "South End Circle",
+   "line": "GREEN",
+   "walk_m": 810,
+   "trains_day": 310,
+   "trains_peak": 46
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Majestic": 749,
+   "MG Road": 36,
+   "Airport": 16
+  },
+  "score": 72
+ },
+ {
+  "area": "Yelahanka",
+  "buses_day": 5705,
+  "routes": 216,
+  "peak_2h": 755,
+  "late": 204,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (74/day)",
+   "Majestic": "bus (902/day)",
+   "Manyata Tech Park": "bus (592/day)",
+   "Electronic City": "bus (85/day)",
+   "Bellandur ORR": "bus (64/day)",
+   "Koramangala": "bus (44/day)",
+   "Airport": "bus (594/day)"
+  },
+  "direct": {
+   "Majestic": 902,
+   "Airport": 594,
+   "Manyata Tech Park": 592,
+   "MG Road": 74,
+   "Whitefield ITPL": 4,
+   "Koramangala": 44,
+   "Electronic City": 85,
+   "Bellandur ORR": 64
+  },
+  "score": 72
+ },
+ {
+  "area": "Marathahalli",
+  "buses_day": 4111,
+  "routes": 141,
+  "peak_2h": 582,
+  "late": 147,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (89/day)",
+   "Majestic": "bus (255/day)",
+   "Manyata Tech Park": "bus (682/day)",
+   "Whitefield ITPL": "bus (548/day)",
+   "Electronic City": "bus (154/day)",
+   "Bellandur ORR": "bus (1346/day)",
+   "Airport": "bus (165/day)"
+  },
+  "direct": {
+   "Bellandur ORR": 1346,
+   "Manyata Tech Park": 682,
+   "Majestic": 255,
+   "MG Road": 89,
+   "Whitefield ITPL": 548,
+   "Electronic City": 154,
+   "Airport": 165
+  },
+  "score": 72
+ },
+ {
+  "area": "Rajajinagar",
+  "buses_day": 2425,
+  "routes": 68,
+  "peak_2h": 354,
+  "late": 35,
+  "metro": {
+   "station": "Mahakavi Kuvempu Road",
+   "line": "GREEN",
+   "walk_m": 862,
+   "trains_day": 310,
+   "trains_peak": 46
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Airport": "bus (39/day)"
+  },
+  "direct": {
+   "Majestic": 580,
+   "MG Road": 8,
+   "Whitefield ITPL": 5,
+   "Airport": 39
+  },
+  "score": 71
+ },
+ {
+  "area": "Kalyan Nagar",
+  "buses_day": 2612,
+  "routes": 113,
+  "peak_2h": 341,
+  "late": 94,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (41/day)",
+   "Manyata Tech Park": "bus (1082/day)",
+   "Whitefield ITPL": "bus (43/day)",
+   "Electronic City": "bus (97/day)",
+   "Bellandur ORR": "bus (585/day)",
+   "Airport": "bus (157/day)"
+  },
+  "direct": {
+   "Manyata Tech Park": 1082,
+   "Majestic": 41,
+   "Bellandur ORR": 585,
+   "Whitefield ITPL": 43,
+   "Koramangala": 18,
+   "Electronic City": 97,
+   "MG Road": 1,
+   "Airport": 157
+  },
+  "score": 69
+ },
+ {
+  "area": "Shivajinagar",
+  "buses_day": 5896,
+  "routes": 347,
+  "peak_2h": 833,
+  "late": 122,
+  "metro": null,
+  "reach": {
+   "MG Road": "here",
+   "Majestic": "bus (620/day)",
+   "Manyata Tech Park": "bus (414/day)",
+   "Whitefield ITPL": "bus (31/day)",
+   "Koramangala": "bus (76/day)",
+   "Airport": "bus (55/day)"
+  },
+  "direct": {
+   "Majestic": 620,
+   "MG Road": 574,
+   "Koramangala": 76,
+   "Manyata Tech Park": 414,
+   "Airport": 55,
+   "Whitefield ITPL": 31,
+   "Electronic City": 14
+  },
+  "score": 69
+ },
+ {
+  "area": "Vasanth Nagar",
+  "buses_day": 5940,
+  "routes": 374,
+  "peak_2h": 852,
+  "late": 134,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (547/day)",
+   "Majestic": "bus (772/day)",
+   "Manyata Tech Park": "bus (410/day)",
+   "Whitefield ITPL": "bus (31/day)",
+   "Koramangala": "bus (76/day)",
+   "Airport": "bus (176/day)"
+  },
+  "direct": {
+   "Majestic": 772,
+   "MG Road": 547,
+   "Koramangala": 76,
+   "Manyata Tech Park": 410,
+   "Airport": 176,
+   "Whitefield ITPL": 31,
+   "Electronic City": 14
+  },
+  "score": 69
+ },
+ {
+  "area": "KR Puram",
+  "buses_day": 2680,
+  "routes": 159,
+  "peak_2h": 357,
+  "late": 66,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (38/day)",
+   "Majestic": "bus (177/day)",
+   "Manyata Tech Park": "bus (289/day)",
+   "Whitefield ITPL": "bus (29/day)",
+   "Bellandur ORR": "bus (81/day)"
+  },
+  "direct": {
+   "Majestic": 177,
+   "Whitefield ITPL": 29,
+   "MG Road": 38,
+   "Bellandur ORR": 81,
+   "Manyata Tech Park": 289
+  },
+  "score": 66
+ },
+ {
+  "area": "Kanakapura Road",
+  "buses_day": 1580,
+  "routes": 105,
+  "peak_2h": 224,
+  "late": 31,
+  "metro": {
+   "station": "Doddakallasandra",
+   "line": "GREEN",
+   "walk_m": 939,
+   "trains_day": 230,
+   "trains_peak": 23
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Electronic City": "bus (198/day)"
+  },
+  "direct": {
+   "Majestic": 73,
+   "MG Road": 5,
+   "Electronic City": 198,
+   "Airport": 16
+  },
+  "score": 63
+ },
+ {
+  "area": "Bellandur",
+  "buses_day": 2806,
+  "routes": 50,
+  "peak_2h": 402,
+  "late": 104,
+  "metro": null,
+  "reach": {
+   "Manyata Tech Park": "bus (627/day)",
+   "Whitefield ITPL": "bus (369/day)",
+   "Electronic City": "bus (154/day)",
+   "Bellandur ORR": "here",
+   "Airport": "bus (134/day)"
+  },
+  "direct": {
+   "Manyata Tech Park": 627,
+   "Bellandur ORR": 1268,
+   "Whitefield ITPL": 369,
+   "Electronic City": 154,
+   "Airport": 134
+  },
+  "score": 62
+ },
+ {
+  "area": "Domlur",
+  "buses_day": 1816,
+  "routes": 116,
+  "peak_2h": 259,
+  "late": 55,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (153/day)",
+   "Majestic": "bus (269/day)",
+   "Whitefield ITPL": "bus (144/day)",
+   "Koramangala": "bus (349/day)",
+   "Airport": "bus (44/day)"
+  },
+  "direct": {
+   "MG Road": 153,
+   "Koramangala": 349,
+   "Majestic": 269,
+   "Whitefield ITPL": 144,
+   "Manyata Tech Park": 1,
+   "Airport": 44
+  },
+  "score": 61
+ },
+ {
+  "area": "Jayanagar",
+  "buses_day": 2513,
+  "routes": 112,
+  "peak_2h": 343,
+  "late": 78,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (167/day)",
+   "Majestic": "bus (496/day)",
+   "Airport": "bus (84/day)"
+  },
+  "direct": {
+   "Koramangala": 8,
+   "Majestic": 496,
+   "MG Road": 167,
+   "Airport": 84
+  },
+  "score": 59
+ },
+ {
+  "area": "Banashankari",
+  "buses_day": 2114,
+  "routes": 65,
+  "peak_2h": 302,
+  "late": 53,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (52/day)",
+   "Majestic": "bus (177/day)",
+   "Bellandur ORR": "bus (25/day)",
+   "Koramangala": "bus (56/day)"
+  },
+  "direct": {
+   "MG Road": 52,
+   "Koramangala": 56,
+   "Majestic": 177,
+   "Electronic City": 3,
+   "Manyata Tech Park": 10,
+   "Bellandur ORR": 25,
+   "Whitefield ITPL": 15
+  },
+  "score": 59
+ },
+ {
+  "area": "Frazer Town",
+  "buses_day": 2788,
+  "routes": 132,
+  "peak_2h": 421,
+  "late": 72,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (497/day)",
+   "Manyata Tech Park": "bus (440/day)"
+  },
+  "direct": {
+   "Majestic": 497,
+   "MG Road": 16,
+   "Manyata Tech Park": 440,
+   "Airport": 11,
+   "Koramangala": 18
+  },
+  "score": 56
+ },
+ {
+  "area": "Peenya",
+  "buses_day": 2993,
+  "routes": 90,
+  "peak_2h": 403,
+  "late": 94,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (390/day)",
+   "Manyata Tech Park": "bus (30/day)"
+  },
+  "direct": {
+   "Majestic": 390,
+   "MG Road": 4,
+   "Manyata Tech Park": 30,
+   "Whitefield ITPL": 9
+  },
+  "score": 56
+ },
+ {
+  "area": "Nagarbhavi",
+  "buses_day": 3117,
+  "routes": 73,
+  "peak_2h": 448,
+  "late": 64,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (232/day)",
+   "Manyata Tech Park": "bus (24/day)"
+  },
+  "direct": {
+   "Majestic": 232,
+   "Manyata Tech Park": 24,
+   "Bellandur ORR": 2,
+   "Electronic City": 7
+  },
+  "score": 55
+ },
+ {
+  "area": "Hoodi",
+  "buses_day": 755,
+  "routes": 89,
+  "peak_2h": 114,
+  "late": 16,
+  "metro": {
+   "station": "Hoodi",
+   "line": "PURPLE",
+   "walk_m": 533,
+   "trains_day": 280,
+   "trains_peak": 34
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Manyata Tech Park": "bus (37/day)",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Whitefield ITPL": 374,
+   "Majestic": 33,
+   "MG Road": 24,
+   "Manyata Tech Park": 37,
+   "Airport": 6
+  },
+  "score": 55
+ },
+ {
+  "area": "Bannerghatta Road",
+  "buses_day": 1840,
+  "routes": 89,
+  "peak_2h": 266,
+  "late": 41,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (164/day)",
+   "Majestic": "bus (364/day)",
+   "Airport": "bus (84/day)"
+  },
+  "direct": {
+   "Majestic": 364,
+   "MG Road": 164,
+   "Electronic City": 2,
+   "Airport": 84
+  },
+  "score": 53
+ },
+ {
+  "area": "Old Airport Road",
+  "buses_day": 1357,
+  "routes": 117,
+  "peak_2h": 193,
+  "late": 32,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (122/day)",
+   "Majestic": "bus (281/day)",
+   "Whitefield ITPL": "bus (144/day)",
+   "Koramangala": "bus (65/day)",
+   "Airport": "bus (28/day)"
+  },
+  "direct": {
+   "Majestic": 281,
+   "MG Road": 122,
+   "Koramangala": 65,
+   "Whitefield ITPL": 144,
+   "Bellandur ORR": 1,
+   "Manyata Tech Park": 2,
+   "Airport": 28
+  },
+  "score": 50
+ },
+ {
+  "area": "Electronic City",
+  "buses_day": 1184,
+  "routes": 46,
+  "peak_2h": 166,
+  "late": 39,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (86/day)",
+   "Majestic": "bus (21/day)",
+   "Manyata Tech Park": "bus (83/day)",
+   "Electronic City": "here",
+   "Bellandur ORR": "bus (153/day)",
+   "Airport": "bus (83/day)"
+  },
+  "direct": {
+   "Electronic City": 1126,
+   "Majestic": 21,
+   "Bellandur ORR": 153,
+   "MG Road": 86,
+   "Manyata Tech Park": 83,
+   "Airport": 83,
+   "Whitefield ITPL": 4
+  },
+  "score": 48
+ },
+ {
+  "area": "Ulsoor",
+  "buses_day": 561,
+  "routes": 158,
+  "peak_2h": 71,
+  "late": 12,
+  "metro": {
+   "station": "Halasuru",
+   "line": "PURPLE",
+   "walk_m": 822,
+   "trains_day": 344,
+   "trains_peak": 62
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro",
+   "Airport": "bus (28/day)"
+  },
+  "direct": {
+   "MG Road": 25,
+   "Majestic": 8,
+   "Whitefield ITPL": 131,
+   "Manyata Tech Park": 4,
+   "Airport": 28
+  },
+  "score": 46
+ },
+ {
+  "area": "Koramangala",
+  "buses_day": 1382,
+  "routes": 67,
+  "peak_2h": 194,
+  "late": 28,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (168/day)",
+   "Majestic": "bus (117/day)",
+   "Koramangala": "here",
+   "Airport": "bus (44/day)"
+  },
+  "direct": {
+   "Koramangala": 1234,
+   "MG Road": 168,
+   "Majestic": 117,
+   "Electronic City": 1,
+   "Manyata Tech Park": 1,
+   "Airport": 44
+  },
+  "score": 45
+ },
+ {
+  "area": "Brookefield",
+  "buses_day": 1204,
+  "routes": 26,
+  "peak_2h": 168,
+  "late": 51,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (130/day)",
+   "Whitefield ITPL": "bus (569/day)",
+   "Bellandur ORR": "bus (372/day)",
+   "Airport": "bus (20/day)"
+  },
+  "direct": {
+   "Whitefield ITPL": 569,
+   "Majestic": 130,
+   "Bellandur ORR": 372,
+   "Airport": 20,
+   "Manyata Tech Park": 6,
+   "MG Road": 10,
+   "Electronic City": 3
+  },
+  "score": 41
+ },
+ {
+  "area": "Sarjapur Road",
+  "buses_day": 773,
+  "routes": 39,
+  "peak_2h": 118,
+  "late": 20,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (62/day)",
+   "Majestic": "bus (92/day)",
+   "Manyata Tech Park": "bus (36/day)",
+   "Bellandur ORR": "bus (104/day)",
+   "Koramangala": "bus (64/day)",
+   "Airport": "bus (20/day)"
+  },
+  "direct": {
+   "Manyata Tech Park": 36,
+   "Bellandur ORR": 104,
+   "Majestic": 92,
+   "Koramangala": 64,
+   "MG Road": 62,
+   "Electronic City": 5,
+   "Airport": 20
+  },
+  "score": 39
+ },
+ {
+  "area": "RR Nagar",
+  "buses_day": 805,
+  "routes": 34,
+  "peak_2h": 100,
+  "late": 10,
+  "metro": {
+   "station": "Jnanabharathi",
+   "line": "PURPLE",
+   "walk_m": 954,
+   "trains_day": 246,
+   "trains_peak": 28
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Majestic": 108,
+   "MG Road": 2,
+   "Electronic City": 1
+  },
+  "score": 38
+ },
+ {
+  "area": "Whitefield",
+  "buses_day": 930,
+  "routes": 54,
+  "peak_2h": 144,
+  "late": 31,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (49/day)",
+   "Majestic": "bus (79/day)",
+   "Whitefield ITPL": "bus (27/day)"
+  },
+  "direct": {
+   "Majestic": 79,
+   "Whitefield ITPL": 27,
+   "MG Road": 49,
+   "Electronic City": 3,
+   "Bellandur ORR": 12,
+   "Manyata Tech Park": 11,
+   "Airport": 11
+  },
+  "score": 36
+ },
+ {
+  "area": "RT Nagar",
+  "buses_day": 1443,
+  "routes": 55,
+  "peak_2h": 195,
+  "late": 21,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (137/day)"
+  },
+  "direct": {
+   "Majestic": 137,
+   "MG Road": 11,
+   "Koramangala": 1,
+   "Manyata Tech Park": 4,
+   "Bellandur ORR": 3
+  },
+  "score": 33
+ },
+ {
+  "area": "Bommanahalli",
+  "buses_day": 454,
+  "routes": 27,
+  "peak_2h": 67,
+  "late": 7,
+  "metro": {
+   "station": "Hongasandra",
+   "line": "YELLOW",
+   "walk_m": 977,
+   "trains_day": 245,
+   "trains_peak": 31
+  },
+  "reach": {
+   "MG Road": "metro",
+   "Majestic": "metro",
+   "Whitefield ITPL": "metro"
+  },
+  "direct": {
+   "Koramangala": 8,
+   "Majestic": 15,
+   "MG Road": 46
+  },
+  "score": 33
+ },
+ {
+  "area": "Thanisandra",
+  "buses_day": 1143,
+  "routes": 40,
+  "peak_2h": 165,
+  "late": 24,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (85/day)",
+   "Manyata Tech Park": "bus (575/day)"
+  },
+  "direct": {
+   "Manyata Tech Park": 575,
+   "Majestic": 85,
+   "MG Road": 2
+  },
+  "score": 32
+ },
+ {
+  "area": "Basaveshwara Nagar",
+  "buses_day": 863,
+  "routes": 27,
+  "peak_2h": 130,
+  "late": 19,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (263/day)"
+  },
+  "direct": {
+   "MG Road": 4,
+   "Majestic": 263,
+   "Whitefield ITPL": 4,
+   "Electronic City": 3
+  },
+  "score": 23
+ },
+ {
+  "area": "JP Nagar",
+  "buses_day": 635,
+  "routes": 17,
+  "peak_2h": 79,
+  "late": 17,
+  "metro": null,
+  "reach": {
+   "MG Road": "bus (39/day)",
+   "Majestic": "bus (102/day)",
+   "Airport": "bus (32/day)"
+  },
+  "direct": {
+   "Majestic": 102,
+   "MG Road": 39,
+   "Airport": 32
+  },
+  "score": 22
+ },
+ {
+  "area": "Hennur",
+  "buses_day": 576,
+  "routes": 68,
+  "peak_2h": 96,
+  "late": 4,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (99/day)"
+  },
+  "direct": {
+   "Majestic": 99,
+   "Airport": 11,
+   "Bellandur ORR": 2,
+   "MG Road": 1,
+   "Manyata Tech Park": 3,
+   "Whitefield ITPL": 1
+  },
+  "score": 22
+ },
+ {
+  "area": "Banaswadi",
+  "buses_day": 585,
+  "routes": 24,
+  "peak_2h": 92,
+  "late": 11,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (65/day)"
+  },
+  "direct": {
+   "Majestic": 65,
+   "MG Road": 3
+  },
+  "score": 17
+ },
+ {
+  "area": "Sahakara Nagar",
+  "buses_day": 164,
+  "routes": 11,
+  "peak_2h": 24,
+  "late": 3,
+  "metro": null,
+  "reach": {
+   "Majestic": "bus (44/day)"
+  },
+  "direct": {
+   "Majestic": 44,
+   "MG Road": 2,
+   "Manyata Tech Park": 1
+  },
+  "score": 7
+ },
+ {
+  "area": "HSR Layout",
+  "buses_day": 231,
+  "routes": 17,
+  "peak_2h": 29,
+  "late": 8,
+  "metro": null,
+  "reach": {},
+  "direct": {
+   "Majestic": 13,
+   "Koramangala": 13,
+   "MG Road": 5,
+   "Airport": 5
+  },
+  "score": 6
+ },
+ {
+  "area": "CV Raman Nagar",
+  "buses_day": 144,
+  "routes": 21,
+  "peak_2h": 29,
+  "late": 1,
+  "metro": null,
+  "reach": {},
+  "direct": {
+   "Koramangala": 1,
+   "MG Road": 18,
+   "Majestic": 9
+  },
+  "score": 6
+ },
+ {
+  "area": "Hebbal",
+  "buses_day": 5,
+  "routes": 2,
+  "peak_2h": 0,
+  "late": 0,
+  "metro": null,
+  "reach": {},
+  "direct": {
+   "Manyata Tech Park": 5
+  },
+  "score": 0
+ }
+]

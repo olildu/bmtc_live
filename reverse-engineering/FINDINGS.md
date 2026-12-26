@@ -124,3 +124,7 @@ The app files and the decompiled code are not in this repo.
 | Transit mode enum | `app/chalo/providers/cityprovider/impl/data/models/app/ChaloTransitMode.java` |
 
 Tip: kotlinx.serialization field names are easiest to read from the generated `$$serializer` classes. Endpoint paths are plain string literals, so `grep -rhoE '"scheduler_v4[^"]*"'` lists them.
+
+## See also
+
+- `bmtc-portal/FINDINGS.md`: BMTC's own web portal API (`bmtcmobileapi.karnataka.gov.in/WebAPI/*`), with per-stop scheduled vs actual times, timetables, track by plate, plus why Moovit is a dead end. Explored 2026-10-31, not integrated.
