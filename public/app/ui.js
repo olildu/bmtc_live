@@ -401,16 +401,28 @@ function tripScene(o, key) {
   return {
     key: key + o.key, end: to, start: from && !from.me ? from : null, pin: first.board || first.from,
     fit: [from, o.partial ? null : to, ...o.segs.flatMap(g => [g.board || g.from, g.alight || g.to])].filter(Boolean),
-    lines: [...lines, ...o.walks.filter(w => w && E.dist(w.from, w.to) > 25).map(w => ({ pts: pts2(w), color: '#b9c6ff', w: 4, dash: 1 }))],
+    lines: [...lines, ...o.walks.filter(w => w && E.dist(w.from, w.to) > 25).map(w => ({ pts: pts2(w), color: w.hail ? HAIL : '#b9c6ff', w: 4, dash: 1 }))],
     metro: !!metro.length, stationIds: metro.flatMap(g => [g.from.id, g.to.id]),
     buses: o.segs.filter(liveOf).map(g => sBus(liveOf(g), g.no, g.tag)),
   };
 }
+const HAIL = '#f0c93a', HAILS = { bike: 'Bike', auto: 'Auto' };
+const hailText = h => `${h.km.toFixed(1)} km, about ${E.minsOf(h.ride)} min and ${E.minsOf(h.wait)} min for the rider to come`;
+const hailFare = h => `about ₹${h.fare} (₹${h.low} to ₹${h.high})`;
+// Rapido's booking page and Uber's site take both places from the link. Neither tells a website its price.
+function hailLinks(h, from, to) {
+  const at = p => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, u = p => encodeURIComponent(JSON.stringify({ latitude: p.lat, longitude: p.lon, addressLine1: p.name }));
+  const link = (href, name, q) => `<a class="bt ${q}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+  return `<div class="m">${hailFare(h)[0].toUpperCase() + hailFare(h).slice(1)}. The app sets the price.</div><div class="btns hl">${link(`https://m.rapido.bike/unup-home/seo/${at(from)}/${at(to)}?version=v3`, 'Rapido', '')}${link(`https://m.uber.com/looking?pickup=${u(from)}&drop%5B0%5D=${u(to)}`, 'Uber', 'q')}</div>`;
+}
+let showWhole = false;
+const wholeRow = h => h ? row({ a: 'whole', lead: ic('bike'), title: `${HAILS[h.kind]} all the way`, sub: `${h.km.toFixed(1)} km, ${hailFare(h)}`, right: tripMins(h.secs, 'md') }) + (showWhole ? hailLinks(h, ps.from, ps.to) : '') : '';
+const wBar = w => w.hail ? `<i style="flex:${Math.max(4, w.secs / 60)};--c:${HAIL};color:#111;min-width:44px">${HAILS[w.hail.kind]}</i>` : `<i class="w" style="flex:${Math.max(1, w.secs / 60)}">${w.secs > 240 ? E.minsOf(w.secs) : ''}</i>`;
 const liveOf = g => g.t === 'bus' && (g.live || g.missed?.bus);
 const missedText = g => `${esc(g.missed.bus.vNo)} is live, but gets to ${esc(g.board.name)} at ${clock(g.missed.at)}, ${E.minsOf(g.missed.by)} min before you`;
 const SERVICE = { ac: 'AC', airport: 'AC, airport', feeder: 'Metro feeder', ordinary: '' };
 function tripFacts(o) {
-  const l = [o.fare != null ? `₹${o.fare}` : '', `${E.minsOf(o.walk)} min walk`, o.segs.length > 1 ? `${o.segs.length - 1} change${o.segs.length > 2 ? 's' : ''}` : '', ...new Set(o.segs.map(g => g.t === 'bus' ? SERVICE[g.tag] : 'metro scheduled').filter(Boolean))];
+  const l = [o.fare != null ? `${o.about ? 'about ' : ''}₹${o.fare}` : '', `${E.minsOf(o.walk)} min walk`, ...o.walks.filter(w => w?.hail).map(w => `${w.hail.km.toFixed(1)} km by ${w.hail.kind}`), o.segs.length > 1 ? `${o.segs.length - 1} change${o.segs.length > 2 ? 's' : ''}` : '', ...new Set(o.segs.map(g => g.t === 'bus' ? SERVICE[g.tag] : 'metro scheduled').filter(Boolean))];
   return l.filter(Boolean).join(' · ');
 }
 function tripCard(o, i) {
@@ -419,7 +431,7 @@ function tripCard(o, i) {
   return `<button class="trip ${ec}" style="${es}" data-k="${esc(o.key)}" data-a="trip" data-v="${esc(o.key)}"><div class="f sp"><div class="g"><div class="${best && ok ? 'tt' : 'ti'} el">${o.partial ? `Ends ${(o.remainingM / 1000).toFixed(1)} km short` : ok ? 'Arrive ' + clock(o.arrive) : `${esc(segN(o.segs[0]))}, no bus right now`}</div>
     <div class="${!ok ? 'm' : o.missed || o.late || o.leaveIn < 90 ? 'wn' : best ? 'lv' : 'm'}" style="font-size:15px;font-weight:500">${o.partial ? esc((o.segs.at(-1).alight || o.segs.at(-1).to).name) : ok || o.missed ? when : o.settled ? (o.segs[0].missed ? missedText(o.segs[0]) : 'Nothing live you can catch') : 'Looking for live buses'}</div></div>
     <div class="r">${ok ? tripMins(o.secs, best ? '' : 'md') : ''}</div></div>
-    <div class="legs unroll"><i class="w" style="flex:${Math.max(1, o.walks[0].secs / 60)}">${o.walks[0].secs > 240 ? E.minsOf(o.walks[0].secs) : ''}</i>${o.segs.map((g, k) => `${k ? `<i class="w" style="flex:${Math.max(1, o.walks[k].secs / 60)}"></i>` : ''}<i style="flex:${Math.max(4, ((g.arr ?? 900) - (g.dep ?? 0)) / 60)};--c:${segC(g)};min-width:${segN(g).length * 8 + 10}px">${esc(segN(g))}</i>`).join('')}${o.walks.at(-1) ? `<i class="w" style="flex:${Math.max(1, o.walks.at(-1).secs / 60)}">${o.walks.at(-1).secs > 240 ? E.minsOf(o.walks.at(-1).secs) : ''}</i>` : ''}</div>
+    <div class="legs unroll">${wBar(o.walks[0])}${o.segs.map((g, k) => `${k ? `<i class="w" style="flex:${Math.max(1, o.walks[k].secs / 60)}"></i>` : ''}<i style="flex:${Math.max(4, ((g.arr ?? 900) - (g.dep ?? 0)) / 60)};--c:${segC(g)};min-width:${segN(g).length * 8 + 10}px">${esc(segN(g))}</i>`).join('')}${o.walks.at(-1) ? wBar(o.walks.at(-1)) : ''}</div>
     <div class="m el">${tripFacts(o)}</div></button>`;
 }
 let showIdle = false;
@@ -440,7 +452,7 @@ function planView() {
     body: !from ? emp('Where are you starting from?', 'Turn on location, or choose a place.', A('search', 'from', 'bt', 'Choose a start') + A('locon', '', 'bt q', 'Use my location'))
       : ps.status === 'loading' ? loading(3) : ps.status === 'error' ? emp('Could not plan this trip', 'Check your connection and try again.', A('replan', '', 'bt', 'Try again'))
       : !all.length ? emp('No way found', [!saved.metro && 'turning metro on', !saved.twoBus && 'allowing two buses', saved.walkMax < 25 && 'walking further'].filter(Boolean).length ? `Try ${[!saved.metro && 'turning metro on', !saved.twoBus && 'allowing two buses', saved.walkMax < 25 && 'walking further'].filter(Boolean).join(' or ')}.` : 'No bus or metro links these places.', saved.twoBus ? '' : A('two', '', 'bt', 'Include trips with two buses'))
-      : `<div class="m sum">${dot()}${shown.length ? `${shown.length} way${shown.length === 1 ? '' : 's'} to get there` : `Nothing goes all the way${saved.twoBus ? '' : ' without two buses'}`}${ok[0]?.arrive != null ? `, best arrives ${clock(ok[0].arrive)}` : ''}${ps.night ? '. Few buses run at this hour.' : ''}</div>` + (shown.length || saved.twoBus ? '' : `<div class="btns">${A('two', '', 'bt', 'Include trips with two buses')}</div>`) + shown.slice(0, 14).map(tripCard).join('') +
+      : `<div class="m sum">${dot()}${shown.length ? `${shown.length} way${shown.length === 1 ? '' : 's'} to get there` : `Nothing goes all the way${saved.twoBus ? '' : ' without two buses'}`}${ok[0]?.arrive != null ? `, best arrives ${clock(ok[0].arrive)}` : ''}${ps.night ? '. Few buses run at this hour.' : ''}</div>` + (shown.length || saved.twoBus ? '' : `<div class="btns">${A('two', '', 'bt', 'Include trips with two buses')}</div>`) + (planner.twoOnly ? '<div class="m">Nothing simpler can be caught right now, so these take two buses.</div>' : '') + shown.slice(0, 14).map(tripCard).join('') + wholeRow(planner.whole()) +
         (settled && ok.length && idle.length ? A('idle', '', 'm more', showIdle ? 'Hide trips with no bus right now' : `Show ${idle.length} more with no bus right now`) + (showIdle ? idle.slice(0, 12).map((o, i) => tripCard(o, i + 1)).join('') : '') : '') +
         (part.length ? `<div class="sec">Gets you closer</div>${part.slice(0, 5).map((o, i) => tripCard(o, i + 1)).join('')}` : ''),
   };
@@ -455,6 +467,8 @@ function tripView(c) {
   const S = o.segs, walkStep = (w, i) => {
     const last = i === S.length, n = last ? ps.to : S[i].board || S[i].from, a = i && !last && S[i].t === 'metro' && S[i - 1].t === 'metro';
     if (a) return step('walk', '', `Change at ${esc(n.name)}`, 'About 4 min');
+    if (w.hail) return step('bike', HAIL, `${HAILS[w.hail.kind]} to ${esc(n.name)}${!last && S[i].t === 'metro' ? ' metro' : ''}`, `${hailText(w.hail)}.${last ? ` Book it when you are about ${E.minsOf(w.hail.wait)} min from ${esc((S.at(-1).alight || S.at(-1).to).name)}.` : ''}`,
+      !i ? clock(t0) : ok ? '~' + clock(o.arrive - w.secs) : '', hailLinks(w.hail, w.from.name ? w.from : { ...w.from, name: ps.from.name }, n));
     if (o.partial && last) return step('flag', '', `Get off at ${esc((S.at(-1).alight || S.at(-1).to).name)}`, `${(o.remainingM / 1000).toFixed(1)} km from ${esc(ps.to.name)}. An auto can cover the rest.`, '', dirs(ps.to));
     if (i && !last && S[i].t === 'bus' && S[i - 1].t === 'bus' && S[i - 1].alight.id === S[i].board.id) return step('walk', '', `Change at ${esc(n.name)}`, 'Same stop');
     return step('walk', '', `Walk to ${esc(n.name)}${!last && S[i].t === 'metro' ? ' metro' : ''}`, `${E.minsOf(w.secs)} min`, !i ? clock(t0) : last && ok ? clock(o.arrive - w.secs) : '', dirs(n));
@@ -580,6 +594,8 @@ const PG = {
       <div class="sec">Alerts</div><div class="pad">${seg([[2, '2 min'], [5, '5 min'], [10, '10 min']], saved.alertMins, 'alertMins')}</div><div class="m">How early to alert you for a newly tracked bus. Keep the page open for alerts.</div>
       <div class="sec">Planning</div>${sw('metro', 'metro', 'Include metro', 'Scheduled trains in trip results')}${sw('twoBus', 'swap', 'Include two buses', 'Trips where you change buses')}
       <div class="m" style="padding:10px 0 8px">Longest walk to the first stop</div>${seg([[10, '10 min'], [15, '15 min'], [25, '25 min']], saved.walkMax, 'walkMax')}
+      <div class="m" style="padding:14px 0 8px">Bike or auto for part of a trip</div>${seg([['off', 'Off'], ['bike', 'Bike'], ['auto', 'Auto']], saved.hail, 'hail')}<div class="m" style="padding-top:8px">Adds one trip with a bike or auto part to your options. Prices are estimates.</div>
+      <div class="m" style="padding:14px 0 8px">Trip planner</div>${seg([['own', 'BMTC timetable'], ['chalo', 'Chalo']], saved.planner, 'planner')}<div class="m" style="padding-top:8px">${saved.planner === 'chalo' ? "Uses Chalo's planner." : 'Our own, from public timetables. Chalo is tried when it finds nothing.'}</div>
       <div class="sec">Map</div>${sw('signals', 'clock', 'Traffic signals', 'Countdowns at junctions when you zoom in')}
       <div class="sec">Saved places</div>${pl('home', 'Home')}${pl('work', 'Work')}
       <div class="sec">About</div><div class="m" style="line-height:1.5">Live buses come from an unofficial feed and can stop without notice. Metro times are scheduled. Metro timetable: BMRCL via Vonter/bmrcl-gtfs (ODbL). BMTC timetable: Vonter/bmtc-gtfs (ODbL). Map © OpenFreeMap © OpenStreetMap contributors. Geist font: SIL Open Font License.</div>
@@ -743,6 +759,8 @@ const ACT = {
   remind() { const c = cur(); toast(remindFor(c.s.name, c.next, c.walk), 4000); }, remindTrip() { const m = cur().m; toast(remindFor(m.name, m.at, m.walk), 4000); },
   planHere() { const s = cur().s; setTo({ name: s.name + ' metro', detail: 'Namma Metro', lat: s.lat, lon: s.lon }); },
   alert(id) { modal = { m: 'alert', id }; }, aset(m) { E.setAlert(modal.id, +m); }, alertMins(m) { E.save({ alertMins: +m }); }, walkMax(m) { E.save({ walkMax: +m }); },
+  hail(k) { E.save({ hail: k }); planner.hailChanged(); }, planner(k) { if (k === saved.planner) return; E.save({ planner: k }); planner.plan(); },
+  whole() { showWhole = !showWhole; },
   toggle(k) { E.save({ [k]: !saved[k] }); },
   openT(id) { const t = E.tracked.find(x => x.id === id); if (t) push({ v: 'route', id: t.ids[0], key: t.key, stopId: t.stop.id, no: t.no, to: t.to, tag: t.tag }); },
   async untrack(id, el) {

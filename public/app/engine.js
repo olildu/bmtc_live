@@ -216,7 +216,7 @@ export function startLocation() {
 }
 
 // --- saved on this device ---
-const SAVED = { home: null, work: null, recents: [], routes: [], alertMins: 5, walkMax: 15, metro: true, twoBus: false, signals: true, sort: 'fast', onboarded: false };
+const SAVED = { home: null, work: null, recents: [], routes: [], alertMins: 5, walkMax: 15, metro: true, twoBus: false, signals: true, sort: 'fast', onboarded: false, planner: 'own', hail: 'bike' };
 export const saved = (() => {
   const s = read('bmtc.app', null);
   return { ...SAVED, ...(s && typeof s === 'object' ? s : fromOldSite()) };

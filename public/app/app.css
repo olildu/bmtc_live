@@ -326,6 +326,8 @@ body.still .fold{display:none}
 .more{display:block;width:100%;min-height:44px;text-align:left;padding:6px 0}
 .sum{padding:6px 0 2px}
 .btns{display:grid;gap:8px;padding:14px 0}
+.btns.hl{grid-template-columns:1fr 1fr;padding:8px 0 10px}
+.hl .bt{min-height:44px;font-size:15px;text-decoration:none}
 .pad{padding:8px 0 10px}
 .cb{padding:13px 16px 15px}
 .scb{display:block;width:100%}
