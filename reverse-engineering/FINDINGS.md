@@ -111,6 +111,8 @@ Chalo has the metro lines as routes. `search?str=purple` returns `Purple line (W
 
 ## Where to look in the decompiled code
 
+The app files and the decompiled code are not in this repo.
+
 | Topic | Path under `decompiled/sources/` |
 |---|---|
 | Base URLs | `app/chalo/providers/ChaloUrlProviderImpl.java` |

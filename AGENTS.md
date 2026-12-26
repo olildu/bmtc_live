@@ -23,8 +23,6 @@ Live: https://bmtc.olildu.dpdns.org (self-hosted on oci-arm, Docker). The old Cl
 | `server.js` | Node server (local dev and the Docker image). Serves `public/`, `/api/*` (same Function code) and `/healthz`. No dependencies. Needs **Node 22** (it `import()`s the ESM Functions from CommonJS). |
 | `Dockerfile`, `.github/workflows/release.yml`, `deploy/docker-compose.prod.yml` | Self-hosting on oci-arm; see "Self-hosting" below. |
 | `reverse-engineering/FINDINGS.md` | **Read this before touching anything API-related.** Every endpoint, header, param quirk and socket protocol detail, plus what failed. |
-| `reverse-engineering/apk/` | The original split APK pulled from a phone. |
-| `reverse-engineering/decompiled/` | jadx output (Chalo's own packages). |
 
 ## How the app works
 
@@ -135,10 +133,3 @@ There are no tests or build step. To check page JS syntax:
 - **Destination-only mode** (every route serving the destination stop, from anywhere) needs a stop-to-routes endpoint. See "What did NOT work" in `FINDINGS.md` for candidates.
 - **Transfers:** routes needing a transfer show as separate legs, not one planned journey.
 - **Recovering from blocks:** if Chalo blocks the oci-arm IP, try other headers first, then a different host (oci-amd is free).
-
-## Regenerating the decompiled code
-
-```
-jadx -d decompiled --no-res -j 8 reverse-engineering/apk/base.apk
-```
-The repo keeps only Chalo's own packages (`app/`, `chalo_app_kmm/`, `com/bmtc/`, `defpackage/`). Third-party libraries (androidx, kotlin, okhttp, etc.) are left out. Re-run jadx if you need them.
