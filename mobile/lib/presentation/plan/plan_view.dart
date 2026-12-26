@@ -84,7 +84,8 @@ MapScene tripScene(PlanState s, Journey? j, String key) {
   final a = j.segs.first, z = j.segs.last;
   final lines = [
     for (final g in j.segs)
-      if (pts(g).length > 1 ? pts(g) : [[g.fromLat, g.fromLon], [g.toLat, g.toLon]] case final p) ...[
+      // A bus without its road yet draws nothing: a straight line would jump when the road comes.
+      if (g is BusSeg || pts(g).length > 1 ? pts(g) : [[g.fromLat, g.fromLon], [g.toLat, g.toLon]] case final p when p.length > 1) ...[
         SceneLine(p, segColor(g), width: g is MetroSeg ? 8 : 6),
         // A white core marks rails, so a train never looks like a bus of a similar colour.
         if (g is MetroSeg) SceneLine(p, Colors.white, width: 2),
@@ -177,7 +178,7 @@ class PlanPage extends StatelessWidget {
                   ),
                 );
             return MapView(
-              scene: tripScene(s, s.journeys.firstOrNull, 'plan${s.from?.name}${to?.name}'),
+              scene: tripScene(s, s.mapped, 'plan${s.from?.name}${to?.name}'),
               top: Container(
                 padding: const EdgeInsets.fromLTRB(14, 3, 4, 3),
                 decoration: BoxDecoration(

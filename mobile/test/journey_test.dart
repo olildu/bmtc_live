@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,7 +15,9 @@ import 'package:bmtc_live/domain/logic/plan_logic.dart';
 import 'package:bmtc_live/domain/repositories/metro_repository.dart';
 import 'package:bmtc_live/domain/repositories/timetable_repository.dart';
 import 'package:bmtc_live/domain/usecases/usecases.dart';
+import 'package:bmtc_live/presentation/map/map_scene.dart';
 import 'package:bmtc_live/presentation/plan/plan_cubit.dart';
+import 'package:bmtc_live/presentation/plan/plan_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
@@ -181,6 +184,35 @@ void main() {
       await t.pump();
     });
 
+    testWidgets('the map keeps the trip it shows until the road of a better one is there', (t) async {
+      final (f, c) = await setup();
+      final roads = _SlowRoads();
+      sl.unregister<GetRoute>();
+      sl.registerFactory(() => GetRoute(roads));
+      c.setIncludeMetro(false);
+      f.journeys.rides = [ride('a'), ride('b')];
+      await c.setTo(to);
+      await t.pump(const Duration(seconds: 1));
+      String no(Journey? j) => j?.bus?.ride.routeNo ?? '';
+      Iterable<SceneLine> roadsOn(Journey? j) => tripScene(c.state, j, 'plan').lines.where((l) => !l.dashed);
+      expect((no(c.state.journeys.first), c.state.mapped), ('a', null));
+      expect(roadsOn(c.state.journeys.first), isEmpty);
+
+      final bend = [[from.lat, from.lon], [from.lat, idn.lon], [idn.lat, idn.lon]];
+      roads.waits['a']!.complete(RouteInfo(id: 'a', name: 'a', from: '', to: '', tags: const [], stops: const [], shape: bend));
+      await t.pump();
+      expect((no(c.state.mapped), roadsOn(c.state.mapped).single.points.length), ('a', 3));
+
+      f.live.eta('onb', 'b', 'vb', 150, now);
+      await t.pump(const Duration(seconds: 1));
+      expect((no(c.state.journeys.first), no(c.state.mapped)), ('b', 'a'));
+      roads.waits['b']!.completeError(StateError('no network'));
+      await t.pump();
+      expect((no(c.state.mapped), roadsOn(c.state.mapped).single.points.length), ('b', 2));
+      c.close();
+      await t.pump();
+    });
+
     testWidgets('leaving later uses live buses for half an hour, then the timetable', (t) async {
       final (f, c) = await setup();
       final repo = _Times([times('a', [(720, 20)]), times('m', [(725, 20)])]);
@@ -235,4 +267,10 @@ void main() {
       await t.pump();
     });
   });
+}
+
+class _SlowRoads extends FakeRoutes {
+  final waits = <String, Completer<RouteInfo>>{};
+  @override
+  Future<RouteInfo> route(String id) => (waits[id] ??= Completer()).future;
 }

@@ -27,6 +27,7 @@ const _here = 'My location';
 
 /// The shortest trip, straight, where part of it by bike is looked for, and the longest to offer all the way.
 const _hailTripM = 4500.0, _wholeM = 40000.0;
+const _roadRetry = Duration(seconds: 30);
 const _hailStale = Duration(minutes: 5), _hailRetry = Duration(minutes: 1);
 
 /// Live buses trickle in for a few seconds after a plan; until then a trip without one says nothing.
@@ -50,6 +51,7 @@ class PlanState {
     this.segment = const [],
     this.journeys = const [],
     this.journey,
+    this.mapped,
     this.includeMetro = true,
     this.walkMaxMins = 15,
     this.fromPos,
@@ -91,6 +93,9 @@ class PlanState {
 
   /// The selected one of [journeys]; the best until one is picked.
   final Journey? journey;
+
+  /// The first of [journeys] once its roads are loaded, and until then the one the map showed before it.
+  final Journey? mapped;
   final bool includeMetro;
 
   /// The longest walk to the first stop. It hides journeys, not [options].
@@ -99,7 +104,7 @@ class PlanState {
   /// Where [from] is, once known.
   final LatLon? fromPos;
 
-  /// The ridden road of bus rides by [rideKey]. The selected journey's is loaded first.
+  /// The ridden road of bus rides by [rideKey]: empty while it loads, straight when it could not be loaded.
   final Map<String, List<List<double>>> segments;
 
   /// When to set off. Null is now.
@@ -179,6 +184,7 @@ class PlanCubit extends Cubit<PlanState> {
   PlanSort _sort = PlanSort.fastest;
   final _segments = <String, List<List<double>>>{};
   final _segmentRetryAt = <String, DateTime>{};
+  Journey? _mapped;
   Timer? _debounce;
   int _searchSeq = 0, _planSeq = 0;
 
@@ -314,6 +320,7 @@ class PlanCubit extends Cubit<PlanState> {
     _hailAt = null;
     _whole = null;
     _journeys = _closer = const [];
+    _mapped = null;
     _twoBusHidden = 0;
     _twoBusOnly = _settled = false;
     _settling?.cancel();
@@ -593,34 +600,41 @@ class PlanCubit extends Cubit<PlanState> {
     _loadSegment();
   }
 
-  /// The roads of the journey on the map, one ride after another.
+  /// The roads of the selected journey, and of the first one, which the map shows.
   Future<void> _loadSegment() async {
     final j = _journey;
     final rides = j == null
         ? [if (_options.isNotEmpty) _options[_selected].ride]
-        : [for (final g in j.segs) if (g is BusSeg) g.option.ride];
+        : [for (final x in {j, ?_journeys.firstOrNull}) for (final g in x.segs) if (g is BusSeg) g.option.ride];
     await Future.wait(rides.map(_loadRoad));
   }
 
   Future<void> _loadRoad(Ride r) async {
     final key = rideKey(r);
     final retryAt = _segmentRetryAt[key];
-    if (_segments.containsKey(key) || (retryAt != null && now().isBefore(retryAt))) return;
-    _segments[key] = const [];
+    if (retryAt == null ? _segments.containsKey(key) : now().isBefore(retryAt)) return;
+    if (retryAt != null) _segmentRetryAt[key] = now().add(_roadRetry);
+    _segments[key] ??= const [];
+    final straight = [[r.board.lat, r.board.lon], [r.alight.lat, r.alight.lon]];
     try {
       final route = await sl<GetRoute>()(r.routeId);
       final stops = [for (final s in route.stops) [s.lat, s.lon]];
-      _segments[key] = sliceShape(route.shape.length > 1 ? route.shape : stops, r.board, r.alight);
-      _emit();
+      final road = sliceShape(route.shape.length > 1 ? route.shape : stops, r.board, r.alight);
+      _segments[key] = road.length > 1 ? road : straight;
+      _segmentRetryAt.remove(key);
     } catch (_) {
-      _segments.remove(key);
-      _segmentRetryAt[key] = now().add(const Duration(seconds: 30));
+      _segments[key] = straight;
+      _segmentRetryAt[key] = now().add(_roadRetry);
     }
+    _emit();
   }
+
+  bool _roadsReady(Journey j) => j.segs.every((g) => g is! BusSeg || (_segments[rideKey(g.option.ride)]?.isNotEmpty ?? false));
 
   void _emit() {
     if (isClosed) return;
-    final i = _selected, start = _start;
+    final i = _selected, start = _start, first = _journeys.firstOrNull;
+    if (first == null || _roadsReady(first)) _mapped = first;
     emit(PlanState(
       from: _from,
       to: _to,
@@ -637,6 +651,7 @@ class PlanCubit extends Cubit<PlanState> {
       segment: i < _options.length ? _segments[rideKey(_options[i].ride)] ?? const [] : const [],
       journeys: _journeys,
       journey: _journey,
+      mapped: _mapped,
       includeMetro: _includeMetro,
       walkMaxMins: _walkMax,
       fromPos: start == null ? null : (lat: start.lat, lon: start.lon),
