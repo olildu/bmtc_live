@@ -1659,7 +1659,7 @@ async function openRoute(id) {
     if (r.error) throw new Error(r.error);
     if (mode !== 'route') return;
     r.idx = new Map(r.stops.map((s, k) => [s.id, k]));
-    Object.assign(track, { route: r, reverseId: null, autoPan: true });
+    Object.assign(track, { route: r, reverseId: null, back: null, autoPan: true });
     history.replaceState(null, '', `#route=${id}${city === 'jaipur' ? '&city=jaipur' : ''}`);
     $('routeQ').value = r.name;
     const pts = r.polyline ? decodePoly(r.polyline) : r.stops.map(s => [s.lat, s.lon]);
@@ -1704,7 +1704,7 @@ async function openRoute(id) {
     if (city !== 'jaipur') {
       routeSearch(r.name).then(list => {
         const rev = list.find(x => x.name === r.name && x.routeId !== id && x.from === r.to && x.to === r.from);
-        if (rev && track.route === r) { track.reverseId = rev.routeId; renderTrack(); }
+        if (rev && track.route === r) { track.reverseId = rev.routeId; renderTrack(); return loadTrackBack(r, rev.routeId); }
       }).catch(() => {});
     }
   } catch (e) { setStatus('Couldn\'t load this route: ' + e.message); }
@@ -1715,22 +1715,50 @@ async function openRoute(id) {
 // running along three stretches of this route in this direction (/api/group); their buses show when their next stop
 // is on this route.
 async function loadTrackGroup(r) {
-  const n = r.stops.length; if (n < 2) return;
+  const g = await groupOf(r);
+  if (track.route !== r) return;
+  for (const [id, name] of g) { track.group.set(id, name); track.back?.ids.delete(id); watchRoute(id); }
+  syncFollowEtas(); renderTrack();
+}
+function watchRoute(id) {
+  const ref = 'routes:' + id;
+  if (track.refs.has(ref)) return;
+  track.refs.add(ref); if (track.sock?.connected) track.sock.emit('subscribe', JSON.stringify({ ref }));
+}
+// A bus parked at the first stop stays under the trip it finished, in the other direction, until it leaves. So the
+// other direction's IDs are watched too, only for the buses standing there (waitingAtStart).
+async function loadTrackBack(r, id) {
+  const b = await getJ(`/api/route?id=${encodeURIComponent(id)}`), g = await groupOf({ ...b, routeId: id });
+  if (track.route !== r || !b.stops?.length) return;
+  track.back = { stops: b.stops, idx: new Map(b.stops.map((s, k) => [s.id, k])), ids: new Set([id, ...g.keys()].filter(x => !trackIds().includes(x))) };
+  for (const x of track.back.ids) watchRoute(x);
+  renderTrack();
+}
+// The same rule as waitingAtStart in mobile/lib/domain/logic/route_logic.dart, which explains each step.
+function waitingAtStart() {
+  const { route: r, back } = track, out = new Map(), started = new Map(), now = Date.now();
+  if (!back) return [];
+  for (const v of track.vehicles.values()) if (!back.ids.has(v.routeId)) started.set(v.vNo, Math.max(started.get(v.vNo) || 0, v.ts));
+  for (const v of track.vehicles.values()) {
+    if (!back.ids.has(v.routeId) || !v.vNo || now - v.ts > 600e3 || map.distance([v.lat, v.lon], [r.stops[0].lat, r.stops[0].lon]) > 300) continue;
+    if (v.nextStop != null && !(back.idx.get(v.nextStop) >= back.stops.length - 3)) continue;
+    if (started.get(v.vNo) > v.ts - 120e3 || out.get(v.vNo)?.ts > v.ts) continue;
+    out.set(v.vNo, { ...v, quiet: now - v.ts > 90e3 });
+  }
+  return [...out.values()].sort((a, b) => a.quiet - b.quiet || b.ts - a.ts);
+}
+async function groupOf(r) {
+  const n = r.stops?.length, out = new Map(); if (!(n >= 2)) return out;
   const at = f => r.stops[Math.round(f * (n - 1))].id;
   const pairs = [[0, .5], [.5, 1], [.25, .75]].map(([a, b]) => `${at(a)}>${at(b)}`).filter(x => x.split('>')[0] !== x.split('>')[1]);
   const g = await getJ(`/api/group?p=${pairs.join(',')}`).catch(() => ({}));
-  if (track.route !== r) return;
-  for (const list of Object.values(g)) for (const x of list || []) {
-    if (x.routeId === r.routeId || routeNo(x.name) !== routeNo(r.name) || track.group.has(x.routeId)) continue;
-    track.group.set(x.routeId, x.name);
-    const ref = 'routes:' + x.routeId;
-    track.refs.add(ref); if (track.sock?.connected) track.sock.emit('subscribe', JSON.stringify({ ref }));
-  }
-  syncFollowEtas(); renderTrack();
+  for (const list of Object.values(g)) for (const x of list || [])
+    if (x.routeId !== r.routeId && routeNo(x.name) === routeNo(r.name) && !out.has(x.routeId)) out.set(x.routeId, x.name);
+  return out;
 }
 const trackIds = () => [track.route.routeId, ...track.group.keys()];
 // a bus on another ID of the group shows only while its next stop is on this route
-const onTrackRoute = v => city === 'jaipur' ? true : (v.routeId === track.route?.routeId || !!track.route?.idx.has(v.nextStop));
+const onTrackRoute = v => city === 'jaipur' ? true : !track.back?.ids.has(v.routeId) && (v.routeId === track.route?.routeId || !!track.route?.idx.has(v.nextStop));
 const variantOf = v => { const n = track.group.get(v.routeId); return n && n !== track.route.name ? n : ''; };
 
 function onTrackData(parts, key, d) {
@@ -1873,6 +1901,10 @@ function renderTrack() {
         <span>${left != null ? `${left} stop${left === 1 ? '' : 's'} left` : ''}</span></div>`;
     }).join('');
   } else body = `<div class="empty">${track.live ? 'No live buses on this route right now.' : 'Connecting to the live feed…'}</div>`;
+  // no key: a bus that has not started can't be followed
+  const wait = v ? [] : waitingAtStart();
+  if (wait.length) body += `<div class="thead">At the first stop, ${esc(r.stops[0].name)} · not started</div>` + wait.map(b =>
+    `<div class="tbus"><div><b>${esc(b.vNo)}</b><small>${b.quiet ? `Last seen here ${ago(b.ts)}` : 'Waiting here'}</small></div></div>`).join('');
   el.innerHTML = head + body;
   if (track.live) setStatus(`<b style="color:var(--text)">${buses.length}</b> buses live on <b style="color:var(--text)">${r.name}</b>`, 'live');
 }
@@ -1881,7 +1913,7 @@ $('track').addEventListener('click', e => {
   const fav = e.target.closest('[data-fav]');
   if (fav) { track.pendingFollow = null; return openRoute(fav.dataset.fav); }
   const b = e.target.closest('.tbus');
-  if (b) return follow(b.dataset.key);
+  if (b) return b.dataset.key && follow(b.dataset.key);
   const id = e.target.closest('button')?.id, r = track.route;
   if (id === 'favBtn') {
     const i = saved.routes.findIndex(f => f.routeId === r.routeId);
