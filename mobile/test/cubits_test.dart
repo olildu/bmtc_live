@@ -1,3 +1,6 @@
+import 'dart:async';
+
+
 import 'package:bmtc_live/core/di.dart';
 import 'package:bmtc_live/core/geo.dart';
 import 'package:bmtc_live/domain/entities/entities.dart';
@@ -118,6 +121,18 @@ void main() {
       return f;
     }
 
+    // The other direction, from the first stop's end: its stops are c0..c9, and it is listed as the reverse of this route.
+    void reverse(Fakes f, {String to = 'A'}) {
+      f.routes.found = [RouteSummary(id: 'back', name: '500-D', from: 'Hebbal', to: to)];
+      f.routes.routes['back'] = RouteInfo(
+          id: 'back', name: '500-D', from: 'Hebbal', to: 'A', tags: const [], shape: const [], stops: [for (var i = 0; i < 10; i++) stop('c$i')]);
+      f.routes.groups['c0'] = ['back', 'back2'];
+    }
+
+    /// A bus at the first stop, on the other direction's trip that has ended there.
+    LiveBus parked(String key, DateTime ts) => LiveBus(
+        key: key, routeId: 'back', vNo: key, lat: 12.90, lon: 77.64, halted: true, nextStopId: 'c9', ts: ts);
+
     testWidgets('shows the whole group, your stop and its arrivals, and tracks with every ID', (t) async {
       final f = await setup(), now = t.binding.clock.now;
       f.live.bus(liveBus('own', 'r', now(), next: 's2'));
@@ -144,6 +159,86 @@ void main() {
       expect(f.live.open.keys.where((k) => k.startsWith('etas')), unorderedEquals(['etas:s3:r', 'etas:s3:r2']));
       await _close(t, c);
       expect(f.live.open, isEmpty);
+    });
+
+    testWidgets('a bus parked at the first stop on the other direction waits there, in no bus or arrival list', (t) async {
+      final f = await setup(), now = t.binding.clock.now;
+      reverse(f);
+      f.live.bus(parked('p', now()));
+      f.live.eta('s7', 'r', 'p', 400, now());
+      final c = RouteCubit('r', focusStopId: 's7', now: now);
+      await c.load();
+      await t.pump(_s);
+      await t.pump(_s);
+      expect([for (final w in c.state.waiting) w.bus.key], ['p']);
+      expect(c.state.buses, isEmpty);
+      expect(c.state.arrivals, isEmpty);
+      expect(c.state.routeIds, ['r', 'r2']);
+      expect(f.live.open.keys, contains('routes:back'));
+      expect((await c.track(vehicleKey: 'p'))?.message, contains('not left'));
+      expect(f.tracking.requests, isEmpty);
+      await _close(t, c);
+      expect(f.live.open, isEmpty);
+    });
+
+    testWidgets('once a bus with the same plate reports on this direction, it moves to the buses and leaves the waiting', (t) async {
+      final f = await setup(), now = t.binding.clock.now;
+      reverse(f);
+      f.live.bus(parked('p', now()));
+      final c = RouteCubit('r', now: now);
+      await c.load();
+      await t.pump(_s);
+      await t.pump(_s);
+      expect(c.state.waiting, hasLength(1));
+      // A new trip has a new key; the old trip keeps reporting for a while.
+      f.live.bus(LiveBus(key: 'p2', routeId: 'r', vNo: 'p', lat: 12.93, lon: 77.64, halted: false, nextStopId: 's2', ts: now()));
+      await t.pump(_s);
+      expect([for (final b in c.state.buses) b.bus.key], ['p2']);
+      expect(c.state.waiting, isEmpty);
+      await _close(t, c);
+    });
+
+    testWidgets('a reverse lookup that never answers holds up neither the screen nor tracking', (t) async {
+      final f = await setup(), now = t.binding.clock.now;
+      reverse(f);
+      f.routes.searchHeld = Completer<void>().future;
+      f.live.bus(liveBus('own', 'r', now(), next: 's2'));
+      f.live.eta('s7', 'r', 'own', 400, now());
+      final c = RouteCubit('r', focusStopId: 's7', now: now);
+      await c.load();
+      await t.pump(_s);
+      expect(c.state.loading, isFalse);
+      expect([for (final a in c.state.arrivals) a.vehicleKey], ['own']);
+      expect(await c.track(), isNull);
+      await _close(t, c);
+    });
+
+    testWidgets('a reverse lookup that fails or finds nothing leaves the screen as before', (t) async {
+      final now = t.binding.clock.now;
+      for (final arrange in <void Function(Fakes)>[
+        (f) {},
+        (f) => f.routes.searchFails = 'down',
+        (f) => reverse(f, to: 'Elsewhere'),
+        (f) {
+          reverse(f);
+          f.routes.routes.remove('back');
+        },
+      ]) {
+        final f = await setup();
+        arrange(f);
+        f.live.bus(parked('p', now()));
+        final c = RouteCubit('r', now: now);
+        await c.load();
+        await t.pump(_s);
+        await t.pump(_s);
+        expect(c.state.waiting, isEmpty);
+        expect(c.state.routeIds, ['r', 'r2']);
+        expect(c.state.buses, isEmpty);
+        expect(f.routes.pairs.length, 3);
+        expect(f.live.open.keys.where((k) => k.startsWith('routes:')), unorderedEquals(['routes:r', 'routes:r2']));
+        await _close(t, c);
+        expect(f.live.open, isEmpty);
+      }
     });
 
     testWidgets('a followed bus is watched at its next 10 stops under its own ID, as it moves', (t) async {

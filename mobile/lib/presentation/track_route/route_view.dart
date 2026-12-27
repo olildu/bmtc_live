@@ -51,10 +51,7 @@ class _RouteViewState extends State<RouteView> {
 
   Future<void> _reverse(RouteInfo r) async {
     try {
-      final no = routeNo(r.name), all = await sl<SearchRoutes>()(no);
-      final same = all.where((s) => routeNo(s.name) == no && s.id != r.id);
-      final back = same.where((s) => s.from == r.to && s.to == r.from).firstOrNull ??
-          same.where((s) => s.from == r.to || s.to == r.from).firstOrNull;
+      final no = routeNo(r.name), back = otherDirection(r, await sl<SearchRoutes>()(no));
       if (!mounted) return;
       if (back == null) return toast(context, 'No return route listed for $no');
       sl<Nav>().replace(RouteRef(back.id, no: no, to: back.to));
@@ -132,6 +129,8 @@ class _RouteViewState extends State<RouteView> {
                 : (si - 9).clamp(0, r.stops.length);
     final at = <int, RouteBus>{for (final b in s.buses.reversed) if (f == null || b.bus.key == f.bus.key) b.nextIndex: b};
     final silent = s.buses.where((b) => b.stale).length;
+    // Once a bus is followed, the stops show only that bus.
+    final waiting = f == null ? s.waiting : const <WaitingBus>[];
     final tracked = context.watch<TrackingCubit>().state.any((t) => t.boardStop.id == stop?.id && t.routeNo == no && (f == null || t.vehicleKey == f.bus.key));
 
     final title = f != null
@@ -176,8 +175,14 @@ class _RouteViewState extends State<RouteView> {
         ],
         stops: [for (final p in r.stops) (id: p.id, lat: p.lat, lon: p.lon)],
         pin: stop == null ? null : (lat: stop.lat, lon: stop.lon),
-        buses: [for (final b in s.buses) sceneBus(b.bus, no, tags: r.tags, label: b.bus.key == s.followKey, selected: true, faded: b.stale || (f != null && b.bus.key != s.followKey))],
-        onBus: (k) => _cubit.follow(k == s.followKey ? null : k),
+        buses: [
+          for (final b in s.buses) sceneBus(b.bus, no, tags: r.tags, label: b.bus.key == s.followKey, selected: true, faded: b.stale || (f != null && b.bus.key != s.followKey)),
+          for (final w in waiting) sceneBus(w.bus, no, tags: r.tags, label: false, faded: w.quiet),
+        ],
+        onBus: (k) {
+          if (s.waiting.any((w) => w.bus.key == k)) return;
+          _cubit.follow(k == s.followKey ? null : k);
+        },
         onStop: (id) => _cubit.setYourStop(r.stops.firstWhere((x) => x.id == id)),
       ),
       top: top,
@@ -257,6 +262,10 @@ class _RouteViewState extends State<RouteView> {
                 Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text('$silent ${silent == 1 ? 'bus went silent and is' : 'buses went silent and are'} shown faded.', style: T.meta)),
+              if (from > 0 && waiting.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(_waitingAt(waiting, r.stops.first.name), style: T.meta)),
               if (from > 0)
                 Tap(
                     onTap: () => setState(() => _all = true),
@@ -265,23 +274,27 @@ class _RouteViewState extends State<RouteView> {
                         child: Align(alignment: Alignment.centerLeft, child: Text('Show $from earlier ${from == 1 ? 'stop' : 'stops'}', style: T.meta)))),
               for (var i = from; i < r.stops.length; i++)
                 () {
-                  final p = r.stops[i], b = at[i], me = i == si, gone = f != null && i < f.nextIndex;
+                  final p = r.stops[i], b = at[i], me = i == si, gone = f != null && i < f.nextIndex, wait = i == 0 ? waiting : const <WaitingBus>[];
                   final eta = f == null ? (me ? arr.firstOrNull?.eta : null) : etas[p.id];
+                  final busNote = b != null && f == null
+                      ? b.stale
+                          ? '${b.bus.vNo}, last seen ${minsOf(DateTime.now().difference(b.bus.ts).inSeconds)} min ago'
+                          : b.bus.vNo
+                      : null;
+                  final notes = [if (me) 'Your stop' else ?busNote, if (wait.isNotEmpty) _waitingNote(wait)];
                   return RailStop(
                     name: p.name,
-                    note: me
-                        ? 'Your stop'
-                        : b != null && f == null
-                            ? b.stale
-                                ? '${b.bus.vNo}, last seen ${minsOf(DateTime.now().difference(b.bus.ts).inSeconds)} min ago'
-                                : b.bus.vNo
-                            : null,
+                    note: notes.isEmpty ? null : notes.join(', '),
                     mine: me,
                     passed: gone,
                     first: i == from,
                     last: i == r.stops.length - 1,
                     color: gone || i > si && si >= 0 ? AppColors.line2 : color,
-                    vehicle: b == null ? null : Vehicle(tag, dir: 's', scale: 1.25, opacity: b.stale ? .4 : 1),
+                    vehicle: b != null
+                        ? Vehicle(tag, dir: 's', scale: 1.25, opacity: b.stale ? .4 : 1)
+                        : wait.isEmpty
+                            ? null
+                            : Vehicle(tag, dir: 's', scale: 1.25, opacity: wait.every((w) => w.quiet) ? .4 : 1),
                     trailing: gone
                         ? const Text('passed', style: T.meta)
                         : eta == null
@@ -293,4 +306,17 @@ class _RouteViewState extends State<RouteView> {
             ],
     );
   }
+}
+
+/// Buses that went quiet are only counted when no other waits: they may have left.
+String _waitingNote(List<WaitingBus> w) {
+  final here = w.where((b) => !b.quiet).toList();
+  if (here.isNotEmpty) return here.length > 1 ? '${here.length} buses waiting here' : '${here.single.bus.vNo} waiting here';
+  if (w.length > 1) return '${w.length} buses last seen here';
+  return '${w.single.bus.vNo}, last seen here ${minsOf(DateTime.now().difference(w.single.bus.ts).inSeconds)} min ago';
+}
+
+String _waitingAt(List<WaitingBus> w, String stop) {
+  final here = w.where((b) => !b.quiet).length, n = here > 0 ? here : w.length;
+  return '$n ${n == 1 ? 'bus' : 'buses'} ${here > 0 ? 'waiting' : 'last seen'} at $stop';
 }
