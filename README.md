@@ -4,7 +4,9 @@ Tells you where your bus is in Bengaluru, and how to get where you're going by b
 
 **Website:** https://bmtc.olildu.dpdns.org · **Video and write-up:** https://olildu.github.io/work/bmtc-live/
 
-![The iPhone app's live trip card on the lock screen](docs/lock-screen.jpg)
+[![A trip on the iPhone lock screen, from when to leave to when to get off, then in the Dynamic Island](docs/trip.gif)](https://olildu.github.io/work/bmtc-live/)
+
+*A scripted test trip in the real app. Click it for the full video.*
 
 ## What it does
 
