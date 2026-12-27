@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -14,6 +16,15 @@ import '../live_feed.dart';
 const _followStops = 10;
 const _yourStopWithinM = 3000.0;
 
+/// The other direction of [r] among the search results [all]: the same route number, with from and to swapped if listed,
+/// else one that shares an end.
+RouteSummary? otherDirection(RouteInfo r, List<RouteSummary> all) {
+  final no = routeNo(r.name);
+  final same = all.where((s) => routeNo(s.name) == no && s.id != r.id);
+  return same.where((s) => s.from == r.to && s.to == r.from).firstOrNull ??
+      same.where((s) => s.from == r.to || s.to == r.from).firstOrNull;
+}
+
 @immutable
 class RouteState {
   const RouteState({
@@ -27,6 +38,7 @@ class RouteState {
     this.arrivals = const [],
     this.followKey,
     this.upcoming = const [],
+    this.waiting = const [],
   });
 
   final bool loading;
@@ -47,6 +59,9 @@ class RouteState {
 
   /// The followed bus's next stops, with seconds to each when it is reporting.
   final List<({Stop stop, int? eta})> upcoming;
+
+  /// Buses standing at the first stop, not yet on this direction. They are not in [buses] or [arrivals].
+  final List<WaitingBus> waiting;
 
   RouteBus? get followed => buses.where((b) => b.bus.key == followKey).firstOrNull;
 }
@@ -71,6 +86,8 @@ class RouteCubit extends Cubit<RouteState> {
   Stop? _yourStop;
   Future<void> _group = Future.value();
   bool _loading = false;
+  List<String> _reverseIds = const [];
+  List<Stop> _reverseStops = const [];
 
   Future<void> load() async {
     if (_route != null || _loading) return;
@@ -86,6 +103,7 @@ class RouteCubit extends Cubit<RouteState> {
       _yourStop = route.stops.where((s) => s.id == focusStopId).firstOrNull;
       _publish();
       _group = _loadGroup(route);
+      unawaited(_loadReverse(route));
       await (_group, locating).wait;
     } catch (e) {
       final f = Failure.from(e);
@@ -104,6 +122,35 @@ class RouteCubit extends Cubit<RouteState> {
     } catch (_) {
       // The route's own ID still works.
     }
+  }
+
+  /// The other direction, whose buses can be parked at the first stop. Silent: without it the screen is as before.
+  Future<void> _loadReverse(RouteInfo route) async {
+    try {
+      final back = otherDirection(route, await sl<SearchRoutes>()(routeNo(route.name)));
+      if (isClosed || back == null || back.to != route.from) return;
+      final rev = await sl<GetRoute>()(back.id);
+      if (isClosed || rev.stops.isEmpty) return;
+      final ids = await sl<GetRouteGroup>()(routeNo(rev.name), groupPairs(rev.stops));
+      if (isClosed) return;
+      _reverseIds = {back.id, ...ids}.toList();
+      _reverseStops = rev.stops;
+      _publish();
+    } catch (_) {
+      // The other direction is not shown.
+    }
+  }
+
+  /// The other direction's IDs, without this direction's own.
+  Set<String> get _reverseOnly => {for (final id in _reverseIds) if (!_ids.contains(id)) id};
+
+  /// This direction's buses and the other direction's, by vehicle key. A vehicle is in one of them: its newest entry decides.
+  ({Map<String, LiveBus> own, Map<String, LiveBus> reverse}) _split() {
+    final rev = _reverseOnly, all = _feed.buses;
+    return (
+      own: {for (final e in all.entries) if (!rev.contains(e.value.routeId)) e.key: e.value},
+      reverse: {for (final e in all.entries) if (rev.contains(e.value.routeId)) e.key: e.value},
+    );
   }
 
   Future<void> _locate() async {
@@ -128,11 +175,11 @@ class RouteCubit extends Cubit<RouteState> {
     if (isClosed || route == null) return;
     final here = _here;
     if (here != null) _yourStop ??= nearestStop(route.stops, here, within: _yourStopWithinM);
-    final t = now(), all = _feed.buses, stop = _yourStop;
+    final t = now(), split = _split(), all = split.own, stop = _yourStop;
     final buses = busesOnRoute(all, _index, t);
     final followed = buses.where((b) => b.bus.key == _follow).firstOrNull;
     final next = followed == null ? const <Stop>[] : route.stops.skip(followed.nextIndex).take(_followStops).toList();
-    _feed.sync(routes: _ids.toSet(), etas: {
+    _feed.sync(routes: {..._ids, ..._reverseOnly}, etas: {
       if (stop != null)
         for (final id in _ids) (stop.id, id),
       // A bus reports its ETAs under its own ID only.
@@ -155,9 +202,15 @@ class RouteCubit extends Cubit<RouteState> {
       yourStop: stop,
       arrivals: stop == null
           ? const []
-          : arrivalsAt(liveArrivals(_feed.etasAt(stop.id, _ids), all, t), _index, _index[stop.id] ?? 0),
+          : [
+              for (final a in arrivalsAt(liveArrivals(_feed.etasAt(stop.id, _ids), all, t), _index, _index[stop.id] ?? 0))
+                if (!split.reverse.containsKey(a.vehicleKey)) a
+            ],
       followKey: _follow,
       upcoming: upcoming,
+      waiting: route.stops.isEmpty || _reverseStops.isEmpty
+          ? const []
+          : waitingAtStart(reverse: split.reverse, outbound: all, reverseStops: _reverseStops, first: route.stops.first, now: t),
     ));
   }
 
@@ -171,7 +224,11 @@ class RouteCubit extends Cubit<RouteState> {
       final stop = _yourStop;
       if (stop == null) return const Failure.of(FailureKind.notNow, message: 'Pick your stop');
       final key = vehicleKey ?? _follow ?? state.arrivals.firstOrNull?.vehicleKey;
-      final bus = _feed.buses[key];
+      // A parked bus has no stop to leave from yet, so it is never tracked.
+      if (_split().reverse.containsKey(key)) {
+        return Failure.of(FailureKind.notNow, message: 'That bus has not left ${route.stops.first.name} yet');
+      }
+      final bus = _split().own[key];
       if ((_index[bus?.nextStopId] ?? 0) > _index[stop.id]!) {
         return Failure.of(FailureKind.notNow, message: 'That bus has already passed ${stop.name}');
       }

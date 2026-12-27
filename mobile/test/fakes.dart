@@ -52,6 +52,14 @@ class FakeRoutes implements RouteRepository {
   List<NearbyRoute> near = const [];
   final routes = <String, RouteInfo>{};
   List<String> ids = const [];
+
+  /// Group IDs by the first stop of the pairs asked for, for the other direction. [ids] otherwise.
+  final groups = <String, List<String>>{};
+  List<RouteSummary> found = const [];
+  Object? searchFails;
+
+  /// Holds every search back until it completes.
+  Future<void>? searchHeld;
   final nearbyCalls = <LatLon>[];
   Object? fails;
   List<(String, String)> pairs = const [];
@@ -66,11 +74,15 @@ class FakeRoutes implements RouteRepository {
   @override
   Future<RouteInfo> route(String id) async => routes[id]!;
   @override
-  Future<List<RouteSummary>> search(String q) async => const [];
+  Future<List<RouteSummary>> search(String q) async {
+    await searchHeld;
+    if (searchFails case final e?) throw e;
+    return found;
+  }
   @override
   Future<List<String>> group(String routeNo, List<(String, String)> pairs) async {
     this.pairs = pairs;
-    return ids;
+    return groups[pairs.firstOrNull?.$1] ?? ids;
   }
 }
 
@@ -171,6 +183,7 @@ class Fakes {
       ..registerFactory(() => GetRoute(f.routes))
       ..registerFactory(() => GetNearby(f.routes))
       ..registerFactory(() => GetRouteGroup(f.routes))
+      ..registerFactory(() => SearchRoutes(f.routes))
       ..registerFactory(() => WatchRouteBuses(f.live))
       ..registerFactory(() => WatchEtas(f.live))
       ..registerFactory(() => TrackBus(f.tracking))
