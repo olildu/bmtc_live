@@ -193,6 +193,24 @@ export function busesOnRoute(route, ids = [route.id]) {
   }
   return out.sort((a, b) => a.next - b.next);
 }
+/**
+ * Buses standing at the route's first stop that have not started: [{bus, quiet}]. Chalo keeps a parked bus under the
+ * trip it finished, in the other direction ([back], from backOf), until it leaves. When it leaves is not known.
+ * The same rule as waitingAtStart in mobile/lib/domain/logic/route_logic.dart, which explains each step.
+ */
+export function waitingAtStart(route, ids, back) {
+  const first = route.stops[0], out = new Map(), started = new Map(), end = back?.stops.length - 3;
+  if (!first || !back) return [];
+  for (const b of busesOf(ids).values()) started.set(b.vNo, Math.max(started.get(b.vNo) || 0, b.ts));
+  for (const b of busesOf(back.ids.filter(id => !ids.includes(id))).values()) {
+    if (!b.vNo || fresh(b.ts) === 'gone' || dist(b, first) > WAITING_M) continue;
+    if (b.nextStop != null && !(back.idx.get(b.nextStop) >= end)) continue;
+    if (started.get(b.vNo) > b.ts - HANDOVER_MS || out.get(b.vNo)?.bus.ts > b.ts) continue;
+    out.set(b.vNo, { bus: b, quiet: fresh(b.ts) === 'stale' });
+  }
+  return [...out.values()].sort((a, b) => a.quiet - b.quiet || b.bus.ts - a.bus.ts);
+}
+const WAITING_M = 300, HANDOVER_MS = 120e3;
 function nearestIndex(stops, p) {
   let best = -1, m = Infinity;
   stops.forEach((s, i) => { const d = dist(s, p); if (d < m) { m = d; best = i; } });
@@ -319,6 +337,15 @@ export async function reverseOf(r) {
   const same = (await searchRoutes(r.no)).filter(s => s.no === r.no && s.id !== r.id);
   if (inJaipur()) return same[0] || null;
   return same.find(s => s.from === r.to && s.to === r.from) || same.find(s => s.from === r.to || s.to === r.from) || null;
+}
+
+/** The other direction with all its IDs, for the buses it leaves at this route's first stop. Null without one. */
+export async function backOf(r) {
+  if (inJaipur()) return null;
+  const s = await reverseOf(r);
+  if (s?.to !== r.from) return null;
+  const b = await route(s.id);
+  return { stops: b.stops, idx: b.idx, ids: await routeIds(b) };
 }
 
 // --- places ---

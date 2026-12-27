@@ -260,6 +260,7 @@ async function loadRoute(c) {
     c.stop = r.stops.find(s => s.id === c.stopId) || (me.pos && nearestOn(r, me.pos, 3000)) || null;
     render();
     E.routeIds(r).then(ids => { c.ids = ids; soon(); }).catch(() => {});
+    E.backOf(r).then(b => { c.back = b; soon(); }).catch(() => {});
   } catch { c.error = 'Check your connection and try again.'; render(); }
 }
 function nearestOn(r, p, within) {
@@ -277,6 +278,12 @@ function slice(pts, a, b) {
 function railStop({ a, v, name, note = '', mine, passed, color, vehicle = '', right = '', k }) {
   return `<button data-a="${a}" data-v="${esc(v)}" ${k ? `data-k="${esc(k)}"` : ''} class="${mine ? 'me' : ''} ${vehicle ? 'hb' : ''} ${passed ? 'ps' : ''} ${note ? 'nt' : ''}" style="--k:${color}"><span class="g"><span class="el" style="display:block">${esc(name)}</span>${note ? `<span class="m el" style="display:block;font-weight:400">${note}</span>` : ''}</span>${vehicle}${right}</button>`;
 }
+/** Buses that went quiet are only counted when no other waits: they may have left. */
+function waitNote(w, at = '') {
+  const here = w.filter(x => !x.quiet), l = here.length ? here : w, b = l[0].bus;
+  if (at) return `${l.length} bus${l.length > 1 ? 'es' : ''} ${here.length ? 'waiting' : 'last seen'} at ${esc(at)}`;
+  return l.length > 1 ? `${l.length} buses ${here.length ? 'waiting' : 'last seen'} here` : esc(b.vNo) + (here.length ? ' waiting here' : `, last seen here ${E.minsOf(ageOf(b))} min ago`);
+}
 function routeView(c) {
   const r = c.r, no = r?.no || c.no, tag = r?.tag || c.tag || 'ordinary', fav = favList().includes(no);
   const top = back(`${no ? bd(no, tag, 1) : ''}${barT(esc(r?.to || c.to))}${r ? A('rev', '', 'ib spin', ic('swap'), `aria-label="Other direction" style="--turn:${c.turn || 0}"`) + A('fav', no, 'ib', ic('star', fav ? 'full' : ''), `aria-label="${fav ? 'Remove' : 'Save'} route ${esc(no)}" aria-pressed="${fav}" style="color:${fav ? '#f0c93a' : 'inherit'}"`) : ''}`);
@@ -288,6 +295,7 @@ function routeView(c) {
   const f = c.key ? buses.find(b => b.key === c.key) : null, mine = f && arr.find(a => a.key === c.key);
   const ni = f ? next(f) : 0, passed = !!f && si >= 0 && ni > si, stale = !!f && E.fresh(f.ts) !== 'live', lost = !!c.key && !f;
   const refs = c.ids.flatMap(id => ['routes:' + id, ...(stop ? [`etas:${stop.id}:${id}`] : [])]);
+  if (c.back) refs.push(...c.back.ids.filter(id => !c.ids.includes(id)).map(id => 'routes:' + id));
   if (f) for (const s of r.stops.slice(ni, ni + 10)) refs.push(`etas:${s.id}:${f.routeId}`);
   const shape = r.shape.length > 1 ? r.shape : r.stops.map(s => [s.lat, s.lon]);
   const tracked = E.tracked.find(t => t.no === no && t.stop.id === stop?.id && (!f || t.key === f.key));
@@ -295,18 +303,20 @@ function routeView(c) {
     : lost ? (Date.now() - c.opened < 6000 ? 'Finding your bus' : 'This bus is out of contact')
     : !stop ? `${buses.length || 'No'} live bus${buses.length === 1 ? '' : 'es'} on this route` : arr.length ? `${arr.length} bus${arr.length > 1 ? 'es' : ''} coming to ${esc(stop.name)}` : `No live bus to ${esc(stop.name)}`;
   const age = f ? ageOf(f) : 0, from = c.all ? 0 : Math.max(0, f ? ni - 1 : si < 0 ? 0 : si - 9);
-  const at = {};
+  const at = {}, wait = c.wait = f ? [] : E.waitingAtStart(r, c.ids, c.back);
   for (const b of [...buses].reverse()) if (!f || b === f) at[next(b)] = b;
   const silent = buses.filter(b => E.fresh(b.ts) !== 'live').length, col = `var(--${tag})`;
   const leg = f && stop && !passed ? slice(shape, f, stop) : [];
   const rail = (silent && !f ? `<div class="m" style="padding-bottom:8px">${silent} bus${silent > 1 ? 'es' : ''} went silent and ${silent > 1 ? 'are' : 'is'} shown faded.</div>` : '') +
+    (from && wait.length ? `<div class="m" style="padding-bottom:4px">${waitNote(wait, r.stops[0].name)}</div>` : '') +
     (from ? A('all', '', 'm more', `Show ${from} earlier stop${from > 1 ? 's' : ''}`) : '') +
     `<div class="rl">${r.stops.map((s, i) => {
       if (i < from) return '';
       const b = at[i], isMe = i === si, gone = !!f && i < ni, e = f ? (stale ? null : E.etaOf(s.id, f.routeId, f.key)) : isMe ? arr[0]?.eta : null, old = b && E.fresh(b.ts) !== 'live';
+      const w = i ? [] : wait;
       return railStop({ a: 'setstop', v: s.id, k: 'r' + i, name: s.name, mine: isMe, passed: gone, color: gone || (si >= 0 && i > si) ? '#3a3a3a' : col,
-        note: isMe ? 'Your stop' : b && !f ? esc(b.vNo) + (old ? `, last seen ${E.minsOf(ageOf(b))} min ago` : '') : '',
-        vehicle: b ? veh('bus', tag, 's', 1.25, `opacity:${old ? .4 : 1}`) : '',
+        note: [isMe ? 'Your stop' : b && !f ? esc(b.vNo) + (old ? `, last seen ${E.minsOf(ageOf(b))} min ago` : '') : '', w.length ? waitNote(w) : ''].filter(Boolean).join(', '),
+        vehicle: b || w.length ? veh('bus', tag, 's', 1.25, `opacity:${(b ? old : w.every(x => x.quiet)) ? .4 : 1}`) : '',
         right: gone ? '<span class="m">passed</span>' : e == null || e < 0 ? '' : num(e, isMe ? 'lv' : '', false, 'sm') });
     }).join('')}</div>`;
   const canTrack = stop && arr.length && E.has('track');
@@ -315,7 +325,7 @@ function routeView(c) {
     scene: { key: `rt${r.id}${stop?.id}${c.key || ''}${!f && !buses.length}`, stops: r.stops, pin: stop,
       fit: [...(stop ? [stop] : r.stops), ...(f ? [f] : arr.slice(0, 2).map(a => a.bus).filter(Boolean))],
       lines: [{ pts: shape, color: HEX[tag], o: f ? .3 : .75 }, ...(leg.length > 1 ? [{ pts: leg, color: HEX[tag], w: 6 }] : [])],
-      buses: buses.map(b => sBus(b, b.key === c.key ? no : '', tag, { selected: b.key === c.key, faded: E.fresh(b.ts) !== 'live' || (!!f && b !== f) })) },
+      buses: [...buses.map(b => sBus(b, b.key === c.key ? no : '', tag, { selected: b.key === c.key, faded: E.fresh(b.ts) !== 'live' || (!!f && b !== f) })), ...wait.map(w => sBus(w.bus, '', tag))] },
     top,
     head: c.tt ? `<div class="tt">${esc(no)} timetable</div><div class="m">Scheduled, not live</div><div class="hr">${A('tt', '', 'ch', veh('bus', tag, 's', .9) + 'Back to live buses')}</div>`
       : `<div class="tt">${title}</div><div class="m el">${f ? `${dot(!stale)}${esc(f.vNo)}, ${stale ? `last seen ${E.minsOf(age)} min ago` : f.halted ? 'stopped' : age < 5 ? 'updated now' : `updated ${age} sec ago`}` : `From ${esc(r.from)}. Tap a stop to change yours.`}</div>
@@ -847,6 +857,7 @@ $('sbody').addEventListener('touchend', tchEnd); $('sbody').addEventListener('to
 // ---------- start ----------
 map = createMap($('map'), {
   onBus(k) {
+    if (cur()?.wait?.some(w => w.bus.key === k)) return; // not started, so nothing to follow yet
     const c = cur();
     if (c?.v === 'route') { c.key = c.key === k ? '' : k; c.opened = 0; return act(); }
     if (c?.v === 'trip') return;
